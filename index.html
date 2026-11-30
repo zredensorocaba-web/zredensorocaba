@@ -3871,7 +3871,7 @@
       <td>${esc(x.turmaNome || '-')}</td><td>${esc(x.horario || '-')}</td>
       <td>${x.presente ? '<b style="color:#155724;">✔ Presente</b>' : x.abonada ? '<b style="color:#666;">➖ Falta abonada</b>' : '<b style="color:#721c24;">✖ Faltou</b>'}${ids.length > 1 ? ` <span class="muted">(${ids.length} registros)</span>` : ''}${x.presente && presPorDia[x.data] > 1 ? '<br><small style="color:#856404;">⚠️ mais de uma aula neste dia</small>' : ''}</td>
       <td>${x.presente ? (x.origem === 'qr' ? `📱 QR${x.hora ? ' às ' + esc(x.hora) : ''}` : '✍️ professor') : ''}</td>
-      <td style="white-space:nowrap;">${x.presente && ids.length ? `<button class="sm del" data-ri-del="1" ${attrs}>🗑️ Excluir</button>${ids.length > 1 ? `<button class="sm" data-ri-dedup="1" ${attrs}>🧹 Manter 1</button>` : ''}` : (x.abonada ? `<button class="sm sec" data-ri-desabonar="1" ${attrs}>↩️ Desfazer abono</button>` : (!x.presente && x.sids && x.sids.length ? `<button class="sm sec" data-ri-abonar="1" ${attrs}>🚫 Abonar falta</button>` : ''))}</td></tr>`;
+      <td style="white-space:nowrap;">${x.presente && ids.length ? `<button class="sm del" data-ri-del="1" ${attrs}>🗑️ Excluir</button>${ids.length > 1 ? `<button class="sm" data-ri-dedup="1" ${attrs}>🧹 Manter 1</button>` : ''}${presPorDia[x.data] > 1 ? `<button class="sm" data-ri-dia="1" ${attrs} title="Mantém só esta aula no dia e remove as outras presenças do mesmo dia">🧹 Manter só esta</button>` : ''}` : (x.abonada ? `<button class="sm sec" data-ri-desabonar="1" ${attrs}>↩️ Desfazer abono</button>` : (!x.presente && x.sids && x.sids.length ? `<button class="sm sec" data-ri-abonar="1" ${attrs}>🚫 Abonar falta</button>` : ''))}</td></tr>`;
     }).join('')
       : '<tr><td colspan="6" class="muted">Nenhuma aula registrada neste mês para este aluno.</td></tr>';
 
@@ -3919,6 +3919,27 @@
       } catch (err) {
         alert('Não foi possível atualizar: ' + err.message);
       }
+      return;
+    }
+    const bdia = e.target.closest('[data-ri-dia]');
+    if (bdia) {
+      const dia = bdia.dataset.data;
+      const aulasDia = aulasDoAluno(a, dia, dia, true).filter(x => x.presente);
+      const manter = aulasDia.find(x => x.turmaId === bdia.dataset.turma);
+      const outras = aulasDia.filter(x => x !== manter);
+      if (!manter || !outras.length) return;
+      const nomes = outras.map(x => `${x.turmaNome || 'turma'}${x.horario ? ' · ' + x.horario : ''}`).join(', ');
+      if (!confirm(`Manter só a presença de ${a.nome} em ${dataBR(dia)} (${manter.turmaNome || 'turma'}${manter.horario ? ' · ' + manter.horario : ''})?\n\nSerão removidas as presenças em: ${nomes}.\nEssas aulas não vão contar como falta (ficam abonadas).`)) return;
+      try {
+        for (const o of outras) {
+          await Promise.all((o.ids || []).map(id => deleteDoc(doc(db, 'presencas', id))));
+          await Promise.all((o.sids || []).map(sid => {
+            const ss = sessoesRecentes.find(x => x.id === sid);
+            const atuais = (ss && ss.abonados) || [];
+            return setDoc(doc(db, 'sessoes', sid), { abonados: [...new Set([...atuais, a.id])] }, { merge: true });
+          }));
+        }
+      } catch (err) { alert('Não foi possível atualizar: ' + err.message); }
       return;
     }
     const bd = e.target.closest('[data-ri-del]');
