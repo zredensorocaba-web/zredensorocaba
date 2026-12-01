@@ -323,7 +323,11 @@
     </div>
 
     <div id="tab-presenca" class="hidden">
-      <div class="card" id="card-pres-avulsa">
+      <div id="pr-liberar-barra" style="margin-bottom:12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+        <button type="button" class="sm sec" id="btn-liberar-chamada">🔓 Liberar chamada manual (senha)</button>
+        <span class="muted" id="pr-liberar-info">Com a tela travada, os alunos só registram presença pelo QR code.</span>
+      </div>
+      <div class="card hidden" id="card-pres-avulsa">
         <h2>✍️ Presença avulsa / retroativa</h2>
         <p class="muted" style="margin-top:-6px;">Para quem treinou fora do dia habitual ou para lançar uma aula que ficou sem chamada. Funciona com aula encerrada ou sem aula aberta.</p>
         <div class="row">
@@ -1273,7 +1277,28 @@
     }, { merge: true });
   }
 
+  let chamadaLiberada = false;
+  const podeChamada = () => areaDonoLiberada || chamadaLiberada;
+  function aplicarChamada() {
+    const ok = podeChamada();
+    $('card-pres-avulsa').classList.toggle('hidden', !ok);
+    $('btn-liberar-chamada').textContent = ok ? '🔒 Travar chamada manual' : '🔓 Liberar chamada manual (senha)';
+    $('pr-liberar-info').textContent = ok ? 'Chamada manual e presença avulsa liberadas.' : 'Com a tela travada, os alunos só registram presença pelo QR code.';
+  }
+  $('btn-liberar-chamada').addEventListener('click', () => {
+    if (podeChamada()) { chamadaLiberada = false; if (areaDonoLiberada) { alert('A área do dono está liberada. Clique em "Bloquear" no topo para travar tudo.'); } }
+    else {
+      const senha = prompt('Digite a senha para liberar a chamada manual:');
+      if (senha === null) return;
+      if (senha !== (config.senhaAdmin || '1234')) return alert('Senha incorreta.');
+      chamadaLiberada = true;
+    }
+    aplicarChamada();
+    renderPresenca();
+  });
+
   function renderPresenca() {
+    aplicarChamada();
     renderPresAvulsa();
     const semAula = !sessaoAtiva;
     $('pr-sem-aula').classList.toggle('hidden', !semAula);
@@ -1328,7 +1353,7 @@
         : '';
       return `
         <label class="chamada-linha">
-          <input type="checkbox" class="chamada-check" data-aluno="${a.id}" ${p ? 'checked' : ''}>
+          <input type="checkbox" class="chamada-check" data-aluno="${a.id}" ${p ? 'checked' : ''} ${podeChamada() ? '' : 'disabled'}>
           <span style="flex:1;">${esc(a.nome)}</span>
           <small class="muted">${origem}</small>
         </label>`;
@@ -1389,6 +1414,7 @@
   $('pr-lista').addEventListener('change', async e => {
     const cb = e.target.closest('.chamada-check');
     if (!cb || !sessaoAtiva) return;
+    if (!podeChamada()) { cb.checked = !cb.checked; return; }
     const id = `${sessaoAtiva.id}_${cb.dataset.aluno}`;
     try {
       if (cb.checked) {
@@ -2435,6 +2461,7 @@
     renderPresAvulsa();
   });
   $('pa-lancar').addEventListener('click', async () => {
+    if (!podeChamada()) return msg('pa-msg', 'Libere a chamada manual com a senha.');
     const data = $('pa-data').value;
     const turmaId = $('pa-turma').value;
     if (!data) return msg('pa-msg', 'Escolha a data do treino.');
@@ -2859,7 +2886,8 @@
       if (TABS_RESTRITAS.includes(b.dataset.tab)) b.classList.toggle('hidden', !areaDonoLiberada);
     });
     $('btn-area-dono').textContent = areaDonoLiberada ? '🔒 Bloquear' : '🔓 Área do dono';
-    if (!areaDonoLiberada) irPara('recepcao');
+    if (!areaDonoLiberada) { chamadaLiberada = false; irPara('recepcao'); }
+    aplicarChamada();
   }
 
   $('btn-area-dono').addEventListener('click', () => {
