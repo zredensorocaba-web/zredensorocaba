@@ -327,6 +327,11 @@
         <button type="button" class="sm sec" id="btn-liberar-chamada">🔓 Liberar chamada manual (senha)</button>
         <span class="muted" id="pr-liberar-info">Com a tela travada, os alunos só registram presença pelo QR code.</span>
       </div>
+      <div class="card" id="pr-painel" style="text-align:center;">
+        <img id="pr-logo" class="hidden" alt="" style="max-height:72px; max-width:220px; object-fit:contain;">
+        <h2 id="pr-painel-nome" style="margin:6px 0 2px;"></h2>
+        <p id="pr-painel-frase" class="muted" style="margin:0; font-size:16px;"></p>
+      </div>
       <div class="card hidden" id="card-pres-avulsa">
         <h2>✍️ Presença avulsa / retroativa</h2>
         <p class="muted" style="margin-top:-6px;">Para quem treinou fora do dia habitual ou para lançar uma aula que ficou sem chamada. Funciona com aula encerrada ou sem aula aberta.</p>
@@ -345,6 +350,12 @@
       </div>
       <div class="card">
         <div id="pr-sem-aula">
+          <div id="pr-relogio" class="hidden" style="text-align:center; padding:6px 0 18px; border-bottom:1px solid #eee; margin-bottom:14px;">
+            <div id="pr-hora" style="font-size:72px; font-weight:700; line-height:1; letter-spacing:2px;"></div>
+            <div id="pr-data-ext" class="muted" style="margin:6px 0 10px; font-size:16px;"></div>
+            <button type="button" class="sm sec" id="btn-relogio-full">⛶ Tela cheia</button>
+          </div>
+          <div style="display:flex; justify-content:flex-end; margin-bottom:6px;"><button type="button" class="sm sec" id="btn-relogio-toggle">🕒 Relógio</button></div>
           <h2>Iniciar aula</h2>
           <label>Turma</label>
           <select id="pr-turma"></select>
@@ -374,12 +385,26 @@
               <p class="muted">O código muda a cada 60 segundos. Mantenha esta tela aberta durante a aula.</p>
             </div>
             <div>
-              <h3 style="margin-top:0;">Presença de hoje: <span id="pr-contagem">0</span>/<span id="pr-total">0</span></h3>
+              <h3 style="margin-top:0;"><span id="pr-lista-titulo">Presentes até o momento</span>: <span id="pr-contagem">0</span>/<span id="pr-total">0</span></h3>
               <div id="pr-lista"></div>
             </div>
           </div>
         </div>
       </div>
+      <div class="card hidden" id="pr-avisos-card">
+        <h3 style="margin-top:0;">📌 Avisos</h3>
+        <ul id="pr-avisos" style="margin:0; padding-left:20px; font-size:16px;"></ul>
+      </div>
+    </div>
+
+    <div id="relogio-full" class="hidden" style="display:none; position:fixed; inset:0; z-index:9999; flex-direction:column; align-items:center; justify-content:center; text-align:center; color:#fff; padding:24px; cursor:pointer; background:linear-gradient(135deg,#667eea,#764ba2);">
+      <img id="rf-logo" class="hidden" alt="" style="max-height:120px; max-width:60vw; object-fit:contain; margin-bottom:12px; background:rgba(255,255,255,.9); border-radius:12px; padding:8px;">
+      <div id="rf-nome" style="font-size:clamp(22px,4vw,44px); font-weight:700;"></div>
+      <div id="rf-hora" style="font-size:clamp(72px,18vw,220px); font-weight:800; line-height:1.05; letter-spacing:4px;"></div>
+      <div id="rf-data" style="font-size:clamp(18px,3vw,34px); opacity:.95;"></div>
+      <div id="rf-frase" style="font-size:clamp(18px,2.6vw,30px); margin-top:22px; max-width:900px;"></div>
+      <div id="rf-avisos" style="font-size:clamp(16px,2.2vw,26px); margin-top:16px; max-width:900px;"></div>
+      <small style="position:absolute; bottom:14px; opacity:.7;">Toque ou pressione Esc para sair</small>
     </div>
 
     <!-- PLANEJAMENTO -->
@@ -526,6 +551,26 @@
         <h2 style="margin-top:22px;">Destaque da aula</h2>
         <label style="font-weight:normal; display:flex; align-items:center; gap:8px;"><input type="checkbox" id="cfg-destaque" style="width:auto;"> Mostrar os campos de foco e link sempre que iniciar uma aula</label>
         <p class="muted">Desligado: os campos ficam escondidos e o professor só adiciona um destaque quando quiser, pelo botão "➕ Adicionar destaque" na hora de iniciar a aula.</p>
+
+        <h2 style="margin-top:22px;">Tela da presença</h2>
+        <p class="muted" style="margin-top:-6px;">O logo é o mesmo definido em Aparência. Esta tela fica ligada no computador da academia.</p>
+        <label>Frase de boas-vindas</label>
+        <input type="text" id="cfg-tela-frase" placeholder="Oss! Escaneie o QR code para registrar sua presença.">
+        <label>Avisos fixos (um por linha)</label>
+        <textarea id="cfg-tela-avisos" rows="4" placeholder="Ex: Sábado não tem aula&#10;Mensalidade vence dia 10" style="width:100%; padding:9px; border:1px solid #ccc; border-radius:6px; font:inherit;"></textarea>
+        <label style="font-weight:normal; display:flex; align-items:center; gap:8px; margin-top:8px;"><input type="checkbox" id="cfg-tela-presentes" style="width:auto;"> Mostrar quem já marcou presença na tela da aula</label>
+        <label style="font-weight:normal; display:flex; align-items:center; gap:8px;"><input type="checkbox" id="cfg-tela-relogio" style="width:auto;"> Mostrar o relógio quando não há aula aberta (antes de iniciar ou depois de encerrar)</label>
+
+        <h2 style="margin-top:22px;">Localização no check-in</h2>
+        <label style="font-weight:normal; display:flex; align-items:center; gap:8px;"><input type="checkbox" id="cfg-geo-ativo" style="width:auto;"> Conferir se o aluno está na academia ao marcar presença pelo QR</label>
+        <p class="muted">Modo aviso: a presença é sempre registrada. Se o aluno estiver fora do raio, ou negar a localização, ela fica com um selo de alerta no relatório. As coordenadas do aluno não são guardadas.</p>
+        <div class="row">
+          <div><label>Latitude da academia</label><input type="number" id="cfg-geo-lat" step="any"></div>
+          <div><label>Longitude da academia</label><input type="number" id="cfg-geo-lng" step="any"></div>
+          <div><label>Raio (metros)</label><input type="number" id="cfg-geo-raio" min="30" step="10"></div>
+        </div>
+        <button type="button" class="sm sec" id="btn-geo-aqui">📍 Usar minha localização atual (faça isso dentro da academia)</button>
+        <div id="cfg-geo-msg"></div>
 
         <h2 style="margin-top:22px;">Mensagem de cobrança (WhatsApp)</h2>
         <div class="row">
@@ -1186,6 +1231,14 @@
     }
     $('cfg-pix').value = config.chavePix || '';
     $('cfg-destaque').checked = !!config.destaqueAula;
+    $('cfg-tela-frase').value = config.telaFrase || '';
+    $('cfg-tela-avisos').value = config.telaAvisos || '';
+    $('cfg-tela-presentes').checked = config.telaPresentes !== false;
+    $('cfg-tela-relogio').checked = !!config.relogioAtivo;
+    $('cfg-geo-ativo').checked = !!config.geoAtivo;
+    $('cfg-geo-lat').value = config.geoLat ?? '';
+    $('cfg-geo-lng').value = config.geoLng ?? '';
+    $('cfg-geo-raio').value = config.geoRaio || 150;
     $('cfg-msg-modelo').value = config.msgCobranca || MSG_PADRAO;
     $('cfg-msg-aniv-idade').value = config.msgAnivIdade || MSG_ANIV_IDADE;
     $('cfg-msg-aniv-academia').value = config.msgAnivAcademia || MSG_ANIV_ACADEMIA;
@@ -1206,6 +1259,9 @@
     ['1x','2x','3x','livre'].forEach(p => {
       planos[p] = parseFloat($('cfg-p-' + p).value) || 0;
     });
+    if ($('cfg-geo-ativo').checked && !(Number.isFinite(parseFloat($('cfg-geo-lat').value)) && Number.isFinite(parseFloat($('cfg-geo-lng').value)))) {
+      return msg('cfg-msg', 'Para ligar a localização, informe a posição da academia (botão "Usar minha localização atual").');
+    }
     try {
       await setDoc(doc(db, 'config', 'geral'), {
         nome: $('cfg-nome').value.trim() || 'Academia Jiu-Jitsu',
@@ -1214,6 +1270,14 @@
         requisitos,
         chavePix: $('cfg-pix').value.trim(),
         destaqueAula: $('cfg-destaque').checked,
+        telaFrase: $('cfg-tela-frase').value.trim(),
+        telaAvisos: $('cfg-tela-avisos').value.trim(),
+        telaPresentes: $('cfg-tela-presentes').checked,
+        relogioAtivo: $('cfg-tela-relogio').checked,
+        geoAtivo: $('cfg-geo-ativo').checked,
+        geoLat: Number.isFinite(parseFloat($('cfg-geo-lat').value)) ? parseFloat($('cfg-geo-lat').value) : null,
+        geoLng: Number.isFinite(parseFloat($('cfg-geo-lng').value)) ? parseFloat($('cfg-geo-lng').value) : null,
+        geoRaio: Math.max(30, Number($('cfg-geo-raio').value) || 150),
         msgCobranca: $('cfg-msg-modelo').value.trim() || MSG_PADRAO,
         msgAnivIdade: $('cfg-msg-aniv-idade').value.trim() || MSG_ANIV_IDADE,
         msgAnivAcademia: $('cfg-msg-aniv-academia').value.trim() || MSG_ANIV_ACADEMIA,
@@ -1299,6 +1363,7 @@
 
   function renderPresenca() {
     aplicarChamada();
+    renderPainelPresenca();
     renderPresAvulsa();
     const semAula = !sessaoAtiva;
     $('pr-sem-aula').classList.toggle('hidden', !semAula);
@@ -1346,18 +1411,30 @@
     );
     $('pr-total').textContent = roster.length;
     $('pr-contagem').textContent = marcados.size;
-    $('pr-lista').innerHTML = roster.length ? roster.map(a => {
-      const p = marcados.get(a.id);
-      const origem = p
-        ? (p.origem === 'qr' ? `📱 pelo QR às ${esc(p.horario)}` : '✍️ marcado pelo professor')
-        : '';
-      return `
+    const rotuloLocal = p => p && p.local === 'fora' ? ' · ⚠️ longe da academia' : p && p.local === 'sem' ? ' · 📍 sem localização' : '';
+    if (podeChamada()) {
+      $('pr-lista-titulo').textContent = 'Presença de hoje';
+      $('pr-lista').innerHTML = roster.length ? roster.map(a => {
+        const p = marcados.get(a.id);
+        const origem = p
+          ? (p.origem === 'qr' ? `📱 pelo QR às ${esc(p.horario)}${rotuloLocal(p)}` : p.origem === 'avulsa' ? '📝 avulsa' : '✍️ marcado pelo professor')
+          : '';
+        return `
         <label class="chamada-linha">
-          <input type="checkbox" class="chamada-check" data-aluno="${a.id}" ${p ? 'checked' : ''} ${podeChamada() ? '' : 'disabled'}>
+          <input type="checkbox" class="chamada-check" data-aluno="${a.id}" ${p ? 'checked' : ''}>
           <span style="flex:1;">${esc(a.nome)}</span>
           <small class="muted">${origem}</small>
         </label>`;
-    }).join('') : '<p class="muted">Nenhum aluno ativo nesta turma.</p>';
+      }).join('') : '<p class="muted">Nenhum aluno ativo nesta turma.</p>';
+    } else {
+      // Tela travada: só mostra quem já marcou (sem botões)
+      $('pr-lista-titulo').textContent = 'Presentes até o momento';
+      const nomes = new Map(roster.map(a => [a.id, a.nome]));
+      const feitos = [...marcados.values()].sort((x, y) => String(y.horario || '').localeCompare(String(x.horario || '')));
+      $('pr-lista').innerHTML = config.telaPresentes === false ? '<p class="muted">Bom treino! 🥋</p>'
+        : feitos.length ? feitos.map(p => `<div class="chamada-linha"><span style="flex:1;">✅ ${esc(nomes.get(p.alunoId) || 'Aluno')}</span><small class="muted">${esc(String(p.horario || '').slice(0, 5))}</small></div>`).join('')
+        : '<p class="muted">Ninguém marcou ainda. Escaneie o QR code ao lado.</p>';
+    }
   }
 
   $('btn-iniciar-aula').addEventListener('click', async () => {
@@ -1383,6 +1460,7 @@
         roster,
         tema: $('pr-tema').value.trim() || (planoHoje ? planoHoje.tema || '' : ''),
         link: linkAula || (planoHoje ? linkSeguro(planoHoje.link) : ''),
+        geo: (config.geoAtivo && Number.isFinite(config.geoLat) && Number.isFinite(config.geoLng)) ? { lat: config.geoLat, lng: config.geoLng, raio: config.geoRaio || 150 } : null,
         planoId: planoHoje ? planoHoje.id : '',
         objetivo: planoHoje ? planoHoje.objetivo || '' : '',
         blocos: planoHoje ? planoHoje.blocos : [],
@@ -1506,6 +1584,99 @@
     $('pr-tema').focus();
   });
 
+
+  // ---------- Tela da presença: painel, avisos e relógio ----------
+  const FRASE_PADRAO = 'Oss! Escaneie o QR code para registrar sua presença.';
+  const avisosFixos = () => String(config.telaAvisos || '').split('\n').map(x => x.trim()).filter(Boolean);
+  const DIAS_EXT = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+  const MESES_EXT = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+  function renderPainelPresenca() {
+    if (!$('pr-painel')) return;
+    $('pr-painel-nome').textContent = config.nome || '';
+    $('pr-painel-frase').textContent = config.telaFrase || FRASE_PADRAO;
+    const logo = $('pr-logo');
+    if (config.logo) { logo.src = config.logo; logo.classList.remove('hidden'); } else { logo.classList.add('hidden'); }
+    const av = avisosFixos();
+    $('pr-avisos-card').classList.toggle('hidden', !av.length);
+    $('pr-avisos').innerHTML = av.map(x => `<li style="margin-bottom:4px;">${esc(x)}</li>`).join('');
+    const semAula = !sessaoAtiva;
+    $('pr-relogio').classList.toggle('hidden', !(semAula && config.relogioAtivo));
+    $('btn-relogio-toggle').textContent = config.relogioAtivo ? '🕒 Ocultar relógio' : '🕒 Mostrar relógio';
+    tickRelogio();
+  }
+  function tickRelogio() {
+    const d = new Date();
+    const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    const data = `${DIAS_EXT[d.getDay()]}, ${d.getDate()} de ${MESES_EXT[d.getMonth()]} de ${d.getFullYear()}`;
+    if ($('pr-hora')) { $('pr-hora').textContent = hora; $('pr-data-ext').textContent = data; }
+    if ($('relogio-full') && !$('relogio-full').classList.contains('hidden')) {
+      $('rf-hora').textContent = hora; $('rf-data').textContent = data;
+    }
+  }
+  setInterval(tickRelogio, 1000);
+
+  function abrirRelogioFull() {
+    const c1 = config.cor1 || '#667eea', c2 = config.cor2 || '#764ba2';
+    const el = $('relogio-full');
+    el.style.background = `linear-gradient(135deg, ${c1}, ${c2})`;
+    $('rf-nome').textContent = config.nome || '';
+    $('rf-frase').textContent = config.telaFrase || '';
+    const av = avisosFixos();
+    $('rf-avisos').innerHTML = av.map(x => `<div style="margin:4px 0;">📌 ${esc(x)}</div>`).join('');
+    const lg = $('rf-logo');
+    if (config.logo) { lg.src = config.logo; lg.classList.remove('hidden'); } else { lg.classList.add('hidden'); }
+    el.classList.remove('hidden');
+    el.style.display = 'flex';
+    tickRelogio();
+    if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+  }
+  function fecharRelogioFull() {
+    $('relogio-full').classList.add('hidden');
+    $('relogio-full').style.display = 'none';
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  }
+  $('btn-relogio-full').addEventListener('click', abrirRelogioFull);
+  $('relogio-full').addEventListener('click', fecharRelogioFull);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('relogio-full').classList.contains('hidden')) fecharRelogioFull(); });
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { $('relogio-full').classList.add('hidden'); $('relogio-full').style.display = 'none'; } });
+  $('btn-relogio-toggle').addEventListener('click', async () => {
+    try { await setDoc(doc(db, 'config', 'geral'), { relogioAtivo: !config.relogioAtivo }, { merge: true }); }
+    catch (err) { alert('Não foi possível salvar: ' + err.message); }
+  });
+
+  // ---------- Localização da academia (configuração) ----------
+  $('btn-geo-aqui').addEventListener('click', () => {
+    if (!navigator.geolocation) return msg('cfg-geo-msg', 'Este navegador não oferece localização.');
+    msg('cfg-geo-msg', 'Obtendo localização... permita o acesso quando o navegador pedir.', 'ok');
+    navigator.geolocation.getCurrentPosition(pos => {
+      $('cfg-geo-lat').value = pos.coords.latitude.toFixed(6);
+      $('cfg-geo-lng').value = pos.coords.longitude.toFixed(6);
+      msg('cfg-geo-msg', `Posição capturada (precisão de cerca de ${Math.round(pos.coords.accuracy)} m). Clique em "Salvar configurações".`, 'ok');
+    }, err => msg('cfg-geo-msg', err.code === 1 ? 'Localização negada. Libere o acesso à localização para este site.' : 'Não foi possível obter a localização.'),
+    { enableHighAccuracy: true, timeout: 15000 });
+  });
+
+
+  // Distância em metros entre dois pontos (fórmula de Haversine)
+  function distanciaM(lat1, lng1, lat2, lng2) {
+    const R = 6371000, rad = x => x * Math.PI / 180;
+    const dLat = rad(lat2 - lat1), dLng = rad(lng2 - lng1);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(a));
+  }
+  // Resultado: 'dentro', 'fora' ou 'sem' (negou/indisponível). Nunca bloqueia a presença.
+  function conferirLocal(geo) {
+    return new Promise(resolve => {
+      if (!navigator.geolocation) return resolve('sem');
+      navigator.geolocation.getCurrentPosition(pos => {
+        const d = distanciaM(pos.coords.latitude, pos.coords.longitude, geo.lat, geo.lng);
+        const folga = Math.min(pos.coords.accuracy || 0, 100); // GPS dentro de prédio erra; dá o benefício da dúvida
+        resolve(d - folga <= (geo.raio || 150) ? 'dentro' : 'fora');
+      }, () => resolve('sem'), { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
+    });
+  }
+
   // ---------- Check-in do aluno (sem login) ----------
   async function iniciarModoAluno() {
     $('tela-aluno').classList.remove('hidden');
@@ -1538,13 +1709,16 @@
       `<button class="aluno-btn" data-aluno="${a.id}">${esc(a.nome)}</button>`
     ).join('') || '<p class="muted">Nenhum aluno cadastrado nesta turma.</p>';
 
+    if (s.geo) {
+      $('aluno-destaque').insertAdjacentHTML('afterend', '<p class="muted" id="aluno-geo-aviso" style="font-size:13px;">📍 Ao confirmar, o celular pode pedir sua localização só para conferir se você está na academia. Ela não é guardada.</p>');
+    }
     lista.addEventListener('click', async e => {
       const btn = e.target.closest('[data-aluno]');
       if (!btn) return;
       const nome = btn.textContent;
       if (!confirm(`Confirmar presença de ${nome}?`)) return;
       try {
-        await setDoc(doc(db, 'presencas', `${sid}_${btn.dataset.aluno}`), {
+        const dados = {
           alunoId: btn.dataset.aluno,
           sessaoId: sid,
           turmaId: s.turmaId,
@@ -1553,7 +1727,15 @@
           origem: 'qr',
           horario: new Date().toLocaleTimeString('pt-BR'),
           token
-        });
+        };
+        const ref = doc(db, 'presencas', `${sid}_${btn.dataset.aluno}`);
+        if (s.geo) {
+          dados.local = await conferirLocal(s.geo);
+          try { await setDoc(ref, dados); }
+          catch (err) { delete dados.local; await setDoc(ref, dados); } // regras antigas não aceitam o campo "local"
+        } else {
+          await setDoc(ref, dados);
+        }
         lista.innerHTML = '';
         $('aluno-sub').textContent = '';
         status.innerHTML = `<div class="msg ok">✅ Presença confirmada, ${esc(nome)}! Bom treino 🥋</div>`;
@@ -2391,6 +2573,7 @@
       estilo.id = 'tema-dinamico';
       document.head.appendChild(estilo);
     }
+    renderPainelPresenca();
     estilo.textContent = `
       header, .stat { background-image: linear-gradient(135deg, ${c1} 0%, ${c2} 100%) !important; }
       button:not(.sec):not(.del) { background: ${c1} !important; }
@@ -3715,6 +3898,7 @@
       item.presente = true;
       item.abonada = false;
       item.origem = p.origem;
+      if (p.local === 'fora' || !item.local) item.local = p.local;
       item.hora = p.horario;
       item.ids = [...(item.ids || []), p.id];
       mapa.set(k, item);
@@ -3898,7 +4082,7 @@
       <td>${dataBR(x.data)} <span class="muted">${NOMES_DIA_LONGO[parseISO(x.data).getDay()].slice(0, 3)}</span></td>
       <td>${esc(x.turmaNome || '-')}</td><td>${esc(x.horario || '-')}</td>
       <td>${x.presente ? '<b style="color:#155724;">✔ Presente</b>' : x.abonada ? '<b style="color:#666;">➖ Falta abonada</b>' : '<b style="color:#721c24;">✖ Faltou</b>'}${ids.length > 1 ? ` <span class="muted">(${ids.length} registros)</span>` : ''}${x.presente && presPorDia[x.data] > 1 ? '<br><small style="color:#856404;">⚠️ mais de uma aula neste dia</small>' : ''}</td>
-      <td>${x.presente ? (x.origem === 'qr' ? `📱 QR${x.hora ? ' às ' + esc(x.hora) : ''}` : '✍️ professor') : ''}</td>
+      <td>${x.presente ? (x.origem === 'qr' ? `📱 QR${x.hora ? ' às ' + esc(x.hora) : ''}${x.local === 'fora' ? '<br><small style="color:#c0392b;">⚠️ longe da academia</small>' : x.local === 'sem' ? '<br><small class="muted">📍 sem localização</small>' : x.local === 'dentro' ? '<br><small class="muted">📍 na academia</small>' : ''}` : x.origem === 'avulsa' ? '📝 avulsa' : '✍️ professor') : ''}</td>
       <td style="white-space:nowrap;">${x.presente && ids.length ? `<button class="sm del" data-ri-del="1" ${attrs}>🗑️ Excluir</button>${ids.length > 1 ? `<button class="sm" data-ri-dedup="1" ${attrs}>🧹 Manter 1</button>` : ''}${presPorDia[x.data] > 1 ? `<button class="sm" data-ri-dia="1" ${attrs} title="Mantém só esta aula no dia e remove as outras presenças do mesmo dia">🧹 Manter só esta</button>` : ''}` : (x.abonada ? `<button class="sm sec" data-ri-desabonar="1" ${attrs}>↩️ Desfazer abono</button>` : (!x.presente && x.sids && x.sids.length ? `<button class="sm sec" data-ri-abonar="1" ${attrs}>🚫 Abonar falta</button>` : ''))}</td></tr>`;
     }).join('')
       : '<tr><td colspan="6" class="muted">Nenhuma aula registrada neste mês para este aluno.</td></tr>';
