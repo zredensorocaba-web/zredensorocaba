@@ -474,7 +474,39 @@
     <!-- RELATÓRIOS -->
     <div id="tab-relatorios" class="hidden">
       <div class="card">
-        <h2>Frequência por faixa</h2>
+        <div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:center;">
+          <div>
+            <h2 style="margin:0;">📦 Exportar relatórios</h2>
+            <p class="muted" style="margin:4px 0 0;">Gera um arquivo .zip com todos os relatórios em planilha (CSV, abre no Excel): frequência por faixa, alunos, presença detalhada, pagamentos, receita e estoque.</p>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <label style="margin:0;">Mês</label>
+            <input type="month" id="ex-mes" style="width:auto;">
+            <button type="button" id="btn-exportar-tudo">📦 Exportar tudo (.zip)</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" id="rel-dia">
+        <div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:center;">
+          <h2 style="margin:0;">📋 Presença por dia</h2>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <button class="sec sm" id="rd-prev">◀</button>
+            <input type="date" id="rd-data" style="width:auto;">
+            <button class="sec sm" id="rd-next">▶</button>
+            <button class="sec sm" id="rd-hoje">Hoje</button>
+            <button class="sm" id="rd-csv">📥 CSV do dia</button>
+          </div>
+        </div>
+        <p class="muted" style="margin:6px 0 0;">Escolha o dia e confira quem foi e quem não foi em cada aula (dá para comparar com a foto do treino). Para corrigir, use os botões ao lado de cada nome.</p>
+        <div id="rd-corpo" style="margin-top:14px;"></div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <h2 style="margin:0;">Frequência por faixa</h2>
+          <button class="sm" id="btn-csv-faixa">📥 CSV</button>
+        </div>
         <div style="overflow-x:auto;">
           <table>
             <thead><tr><th>Faixa</th><th>Alunos ativos</th><th>Aulas (últimos 7 dias)</th><th>Aulas (mês atual)</th><th>Média por aluno</th></tr></thead>
@@ -497,7 +529,10 @@
       </div>
 
       <div class="card">
-        <h2>Receita recebida (últimos 6 meses)</h2>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <h2 style="margin:0;">Receita recebida (últimos 6 meses)</h2>
+          <button class="sm" id="btn-csv-receita">📥 CSV</button>
+        </div>
         <div style="overflow-x:auto;">
           <table>
             <thead><tr><th>Mês</th><th>Recebido</th></tr></thead>
@@ -2915,6 +2950,7 @@
 
   function renderRelatorios() {
     if (!$('rel-frequencia')) return;
+    if (!$('ex-mes').value) $('ex-mes').value = mesAtual();
     const agora = new Date();
     const ate = dataLocal(agora);
     const seteAtras = new Date(agora);
@@ -2954,6 +2990,7 @@
     }).join('')
       : '<tr><td colspan="8" class="muted">Nenhum aluno cadastrado.</td></tr>';
     renderRelIndividual();
+    renderRelDia();
   }
 
   function baixar(conteudo, nome, tipo) {
@@ -2963,6 +3000,281 @@
     link.download = nome;
     link.click();
   }
+
+
+  // ---------- Presença por dia ----------
+  const linhaCSV = l => l.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';');
+  const comoMarcou = p => p.origem === 'qr' ? 'QR code' : p.origem === 'avulsa' ? 'Presença avulsa' : 'Professor';
+  const textoLocal = l => l === 'dentro' ? 'Na academia' : l === 'fora' ? 'Longe da academia' : l === 'sem' ? 'Sem localização' : '';
+
+  function aulasDoDia(dia) {
+    const grupos = new Map();
+    const g = turmaId => {
+      if (!grupos.has(turmaId)) {
+        const t = turmas.find(x => x.id === turmaId);
+        grupos.set(turmaId, { turmaId, turmaNome: t ? t.nome : '', horario: t ? (t.horario || '') : '', sessoes: [], roster: new Map(), abonados: new Set(), pres: new Map(), emAndamento: false });
+      }
+      return grupos.get(turmaId);
+    };
+    sessoesRecentes.filter(x => x.data === dia).forEach(x => {
+      const o = g(x.turmaId);
+      if (x.turmaNome) o.turmaNome = x.turmaNome;
+      if (x.horario) o.horario = x.horario;
+      o.sessoes.push(x);
+      o.emAndamento = o.emAndamento || !!x.ativa;
+      (x.roster || []).forEach(r => o.roster.set(r.id, r.nome));
+      (x.abonados || []).forEach(id => o.abonados.add(id));
+    });
+    presencas.filter(x => x.data === dia && x.presente).forEach(x => {
+      const o = g(x.turmaId);
+      if (!o.turmaNome) o.turmaNome = x.turmaNome || 'Treino avulso';
+      o.pres.set(x.alunoId, [...(o.pres.get(x.alunoId) || []), x]);
+    });
+    return [...grupos.values()].sort((a, b) => (a.horario || '').localeCompare(b.horario || '') || a.turmaNome.localeCompare(b.turmaNome));
+  }
+  const nomeAluno = (id, fallback) => (alunos.find(a => a.id === id) || {}).nome || fallback || 'Aluno removido';
+
+  function situacaoDoDia(o) {
+    const presentes = [...o.pres.entries()].map(([id, regs]) => ({ id, nome: nomeAluno(id, o.roster.get(id)), regs, visitante: o.roster.size > 0 && !o.roster.has(id) }))
+      .sort((a, b) => a.nome.localeCompare(b.nome));
+    const ausentes = [...o.roster.entries()].filter(([id]) => !o.pres.has(id) && !o.abonados.has(id))
+      .map(([id, nome]) => ({ id, nome: nomeAluno(id, nome) })).sort((a, b) => a.nome.localeCompare(b.nome));
+    const abonados = [...o.roster.entries()].filter(([id]) => !o.pres.has(id) && o.abonados.has(id))
+      .map(([id, nome]) => ({ id, nome: nomeAluno(id, nome) })).sort((a, b) => a.nome.localeCompare(b.nome));
+    return { presentes, ausentes, abonados };
+  }
+
+  function renderRelDia() {
+    if (!$('rd-corpo')) return;
+    if (!$('rd-data').value) $('rd-data').value = hoje();
+    $('rd-data').max = hoje();
+    const dia = $('rd-data').value;
+    $('rd-next').disabled = dia >= hoje();
+    const grupos = aulasDoDia(dia);
+    const dow = MAPA_DIA[parseISO(dia).getDay()];
+    const semChamada = dia <= hoje() ? turmas.filter(t => (t.dias || []).includes(dow) && !grupos.some(x => x.turmaId === t.id)) : [];
+    const totalPres = new Set(grupos.flatMap(o => [...o.pres.keys()])).size;
+    let html = `<p style="font-size:16px;"><b>${NOMES_DIA_LONGO[parseISO(dia).getDay()]}, ${dataBR(dia)}</b> · ${grupos.length} aula(s) · <b>${totalPres}</b> aluno(s) presente(s)</p>`;
+    html += grupos.map(o => {
+      const { presentes, ausentes, abonados } = situacaoDoDia(o);
+      const k = o.turmaId;
+      const colP = presentes.length ? presentes.map(x => {
+        const r = x.regs[0];
+        const hora = r.origem === 'qr' && r.horario ? ` às ${esc(String(r.horario).slice(0, 5))}` : '';
+        const loc = r.local === 'fora' ? ' · <span style="color:#c0392b;">⚠️ longe</span>' : r.local === 'sem' ? ' · 📍 sem localização' : '';
+        return `<div class="chamada-linha"><span style="flex:1;"><b>✅ ${esc(x.nome)}</b>${x.visitante ? ' <span class="badge" style="background:#e2e3ff; color:#222;">fora da turma</span>' : ''}${x.regs.length > 1 ? ` <span class="badge" style="background:#fff3cd; color:#222;">${x.regs.length} registros</span>` : ''}<br><small class="muted">${esc(comoMarcou(r))}${hora}${loc}</small></span>
+          <button class="sm del" data-rd-del="${x.id}|${k}" title="Excluir esta presença">🗑️</button></div>`;
+      }).join('') : '<p class="muted">Ninguém marcou presença.</p>';
+      const colA = o.emAndamento ? '<p class="muted">Aula em andamento: quem ainda não marcou aparece aqui quando ela for encerrada.</p>'
+        : o.roster.size === 0 ? '<p class="muted">Sem lista de alunos da turma neste dia (só aparecem os presentes).</p>'
+        : ausentes.length ? ausentes.map(x => `<div class="chamada-linha"><span style="flex:1;">❌ ${esc(x.nome)}</span>
+            <button class="sm" data-rd-add="${x.id}|${k}" title="Lançar presença para este aluno">✍️ Presença</button>
+            <button class="sm sec" data-rd-abonar="${x.id}|${k}" title="Não conta como falta">🚫 Abonar</button></div>`).join('')
+        : '<p class="muted">Todos vieram. 🎉</p>';
+      const ab = abonados.length ? `<p class="muted" style="margin:8px 0 0;">Faltas abonadas: ${abonados.map(x => `${esc(x.nome)} <a href="#" data-rd-desabonar="${x.id}|${k}">(desfazer)</a>`).join(', ')}</p>` : '';
+      return `<div style="border:1px solid #e3e3e3; border-radius:10px; padding:12px; margin-bottom:12px;">
+        <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+          <h3 style="margin:0;">${esc(o.turmaNome || 'Turma')} ${o.horario ? '· ' + esc(o.horario) : ''} ${o.emAndamento ? '<span class="badge" style="background:#d4edda; color:#222;">em andamento</span>' : ''}</h3>
+          <span><b style="color:#155724;">${presentes.length} presentes</b>${o.roster.size && !o.emAndamento ? ` · <b style="color:#721c24;">${ausentes.length} não vieram</b>` : ''}${abonados.length ? ` · ${abonados.length} abonada(s)` : ''}</span>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:16px; margin-top:10px;">
+          <div><h4 style="margin:0 0 6px;">Presentes</h4>${colP}</div>
+          <div><h4 style="margin:0 0 6px;">Não vieram</h4>${colA}</div>
+        </div>${ab}</div>`;
+    }).join('');
+    if (semChamada.length) {
+      html += `<div style="background:#fff8e1; border-left:4px solid #ffc107; border-radius:6px; padding:10px 12px;">
+        <b>Turmas deste dia da semana sem chamada registrada:</b>
+        ${semChamada.map(t => `<div style="margin-top:6px;">${esc(t.nome)}${t.horario ? ' · ' + esc(t.horario) : ''} <button class="sm" data-rd-lancar="${t.id}">✍️ Lançar presenças</button></div>`).join('')}</div>`;
+    }
+    if (!grupos.length && !semChamada.length) html += '<p class="muted">Nenhuma aula ou presença registrada neste dia.</p>';
+    $('rd-corpo').innerHTML = html;
+  }
+
+  async function gravarPresencaAvulsa(alunoId, data, turmaId) {
+    const t = turmas.find(x => x.id === turmaId);
+    const turmaNome = t ? t.nome : 'Treino avulso';
+    let sid = (sessaoAtiva && sessaoAtiva.data === data && sessaoAtiva.turmaId === turmaId) ? sessaoAtiva.id : '';
+    if (!sid) { const ex = sessoesRecentes.find(x => x.data === data && x.turmaId === turmaId); if (ex) sid = ex.id; }
+    if (!sid) {
+      sid = `avulsa_${data}_${turmaId}`;
+      await setDoc(doc(db, 'sessoes', sid), { turmaId, turmaNome, horario: t ? (t.horario || '') : '', data, ativa: false, avulsa: true, roster: [], criadaEm: new Date().toISOString() }, { merge: true });
+    }
+    await setDoc(doc(db, 'presencas', `${sid}_${alunoId}`), { alunoId, sessaoId: sid, turmaId, turmaNome, horario: '', data, presente: true, origem: 'avulsa', lancadaEm: new Date().toISOString() });
+  }
+
+  $('rd-data').addEventListener('change', renderRelDia);
+  $('rd-prev').addEventListener('click', () => { $('rd-data').value = addDias($('rd-data').value || hoje(), -1); renderRelDia(); });
+  $('rd-next').addEventListener('click', () => { const n = addDias($('rd-data').value || hoje(), 1); if (n <= hoje()) { $('rd-data').value = n; renderRelDia(); } });
+  $('rd-hoje').addEventListener('click', () => { $('rd-data').value = hoje(); renderRelDia(); });
+  $('rd-corpo').addEventListener('click', async e => {
+    const alvo = e.target.closest('[data-rd-add],[data-rd-abonar],[data-rd-desabonar],[data-rd-del],[data-rd-lancar]');
+    if (!alvo) return;
+    e.preventDefault();
+    const dia = $('rd-data').value;
+    const [alunoId, turmaId] = String(alvo.dataset.rdAdd || alvo.dataset.rdAbonar || alvo.dataset.rdDesabonar || alvo.dataset.rdDel || '').split('|');
+    try {
+      if (alvo.dataset.rdLancar) {
+        const tid = alvo.dataset.rdLancar;
+        irPara('presenca');
+        $('pa-data').value = dia;
+        renderPresAvulsa();
+        $('pa-turma').value = tid;
+        paSel.clear();
+        $('pa-todos-turma').click();
+        $('card-pres-avulsa').scrollIntoView({ behavior: 'smooth' });
+        return;
+      }
+      if (alvo.dataset.rdAdd) {
+        await gravarPresencaAvulsa(alunoId, dia, turmaId);
+      } else if (alvo.dataset.rdDel) {
+        const o = aulasDoDia(dia).find(x => x.turmaId === turmaId);
+        const regs = o ? (o.pres.get(alunoId) || []) : [];
+        if (!regs.length || !confirm(`Excluir a presença de ${nomeAluno(alunoId)} em ${dataBR(dia)} (${o.turmaNome})?`)) return;
+        await Promise.all(regs.map(r => deleteDoc(doc(db, 'presencas', r.id))));
+      } else {
+        const abonar = !!alvo.dataset.rdAbonar;
+        const sess = sessoesRecentes.filter(x => x.data === dia && x.turmaId === turmaId);
+        if (abonar && !confirm(`Abonar a falta de ${nomeAluno(alunoId)}? Ela não contará como falta nem nos alertas.`)) return;
+        await Promise.all(sess.map(x => {
+          const atuais = x.abonados || [];
+          return setDoc(doc(db, 'sessoes', x.id), { abonados: abonar ? [...new Set([...atuais, alunoId])] : atuais.filter(i => i !== alunoId) }, { merge: true });
+        }));
+      }
+    } catch (err) { alert('Não foi possível atualizar: ' + err.message); }
+  });
+  $('rd-csv').addEventListener('click', () => {
+    const dia = $('rd-data').value;
+    baixar(csvDoDia(dia), `presenca-${dia}.csv`, 'text/csv');
+  });
+  function linhasDoDia(dia) {
+    const linhas = [['Data', 'Dia', 'Turma', 'Horário', 'Aluno', 'Situação', 'Como marcou', 'Hora', 'Localização']];
+    aulasDoDia(dia).forEach(o => {
+      const { presentes, ausentes, abonados } = situacaoDoDia(o);
+      const base = [dataBR(dia), NOMES_DIA_LONGO[parseISO(dia).getDay()], o.turmaNome, o.horario];
+      presentes.forEach(x => { const r = x.regs[0]; linhas.push([...base, x.nome, x.visitante ? 'Presente (fora da turma)' : 'Presente', comoMarcou(r), r.origem === 'qr' ? String(r.horario || '').slice(0, 5) : '', textoLocal(r.local)]); });
+      if (!o.emAndamento) {
+        ausentes.forEach(x => linhas.push([...base, x.nome, 'Faltou', '', '', '']));
+        abonados.forEach(x => linhas.push([...base, x.nome, 'Falta abonada', '', '', '']));
+      }
+    });
+    return linhas;
+  }
+  const csvDoDia = dia => linhasDoDia(dia).map(linhaCSV).join('\n');
+
+  // ---------- Exportar relatórios ----------
+  const crcTabela = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = bytes => { let c = 0xFFFFFFFF; for (let i = 0; i < bytes.length; i++) c = crcTabela[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  // ZIP simples (sem compressão), suficiente para vários CSVs em um arquivo
+  function criarZip(arquivos) {
+    const enc = new TextEncoder();
+    const u16 = n => [n & 255, (n >> 8) & 255];
+    const u32 = n => [n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255];
+    const ag = new Date();
+    const hora = (ag.getHours() << 11) | (ag.getMinutes() << 5) | (ag.getSeconds() >> 1);
+    const data = ((ag.getFullYear() - 1980) << 9) | ((ag.getMonth() + 1) << 5) | ag.getDate();
+    const partes = [], central = [];
+    let offset = 0;
+    arquivos.forEach(f => {
+      const nome = enc.encode(f.nome), dados = enc.encode('﻿' + f.conteudo), crc = crc32(dados);
+      const loc = new Uint8Array([0x50, 0x4b, 3, 4, ...u16(20), ...u16(0x0800), ...u16(0), ...u16(hora), ...u16(data), ...u32(crc), ...u32(dados.length), ...u32(dados.length), ...u16(nome.length), ...u16(0)]);
+      partes.push(loc, nome, dados);
+      central.push(new Uint8Array([0x50, 0x4b, 1, 2, ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(hora), ...u16(data), ...u32(crc), ...u32(dados.length), ...u32(dados.length), ...u16(nome.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(offset)]), nome);
+      offset += loc.length + nome.length + dados.length;
+    });
+    const tam = central.reduce((t, x) => t + x.length, 0);
+    const fim = new Uint8Array([0x50, 0x4b, 5, 6, ...u16(0), ...u16(0), ...u16(arquivos.length), ...u16(arquivos.length), ...u32(tam), ...u32(offset), ...u16(0)]);
+    return new Blob([...partes, ...central, fim], { type: 'application/zip' });
+  }
+  function baixarBlob(blob, nome) {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = nome;
+    link.click();
+  }
+
+  function periodoDoMes(mes) {
+    const [ano, m] = mes.split('-').map(Number);
+    return [`${mes}-01`, isoDe(new Date(ano, m, 0))];
+  }
+  function linhasFrequenciaFaixa(mes) {
+    const [de, ate] = periodoDoMes(mes);
+    const ativos = alunos.filter(a => a.status === 'ativo');
+    const semanaDe = addDias(hoje(), -6);
+    const linhas = [['Faixa', 'Alunos ativos', 'Aulas (últimos 7 dias)', `Aulas (${mes})`, 'Média por aluno']];
+    faixasVisiveis(ativos).forEach(f => {
+      const grupo = ativos.filter(a => a.faixa === f);
+      const sem = grupo.reduce((t, a) => t + aulasNoPeriodo(a.id, semanaDe, hoje()), 0);
+      const m = grupo.reduce((t, a) => t + aulasNoPeriodo(a.id, de, ate), 0);
+      linhas.push([nomeFaixa(f), grupo.length, sem, m, grupo.length ? (m / grupo.length).toFixed(1).replace('.', ',') : '']);
+    });
+    return linhas;
+  }
+  function linhasAlunosMes(mes) {
+    const [de, ate] = periodoDoMes(mes);
+    const linhas = [['Aluno', 'Situação', 'Faixa', 'Responsável', 'Plano', 'Aulas no mês', 'Faltas no mês', 'Última aula', 'Graus na faixa']];
+    alunos.forEach(a => linhas.push([
+      a.nome, a.status || 'ativo', nomeFaixa(a.faixa), a.responsavel ? `${a.responsavel.nome} (${a.responsavel.parentesco || ''})` : '', NOMES_PLANO[a.plano || '2x'],
+      aulasNoPeriodo(a.id, de, ate), aulasDoAluno(a, de, ate).filter(x => !x.presente).length,
+      ultimaPresenca(a) ? dataBR(ultimaPresenca(a)) : 'nunca', (a.graus || []).filter(g => g.faixa === a.faixa).length
+    ]));
+    return linhas;
+  }
+  function linhasPresencaDetalhada(mes) {
+    const [de, ate] = periodoDoMes(mes);
+    const linhas = [['Data', 'Dia', 'Turma', 'Horário', 'Aluno', 'Situação', 'Como marcou', 'Hora', 'Localização']];
+    alunos.forEach(a => aulasDoAluno(a, de, ate, true).forEach(x => linhas.push([
+      dataBR(x.data), NOMES_DIA_LONGO[parseISO(x.data).getDay()], x.turmaNome || '', x.horario || '', a.nome,
+      x.presente ? 'Presente' : (x.abonada ? 'Falta abonada' : 'Faltou'),
+      x.presente ? comoMarcou(x) : '', x.presente && x.origem === 'qr' ? String(x.hora || '').slice(0, 5) : '', x.presente ? textoLocal(x.local) : ''
+    ])));
+    linhas.splice(1, linhas.length - 1, ...linhas.slice(1).sort((x, y) => x[0].split('/').reverse().join('').localeCompare(y[0].split('/').reverse().join('')) || x[4].localeCompare(y[4])));
+    return linhas;
+  }
+  function linhasPagamentos(mes) {
+    const linhas = [['Aluno', 'Descrição', 'Valor', 'Vencimento', 'Situação', 'Data do pagamento']];
+    pagamentos.filter(p => p.mes === mes).forEach(p => linhas.push([
+      nomeAluno(p.alunoId), p.avulso ? p.descricao : 'Mensalidade', String(Number(p.valor || 0).toFixed(2)).replace('.', ','),
+      dataBR(p.vencimento), statusEfetivo(p), p.dataPagamento ? dataBR(p.dataPagamento) : ''
+    ]));
+    return linhas;
+  }
+  function linhasReceita() {
+    const agora = new Date();
+    const linhas = [['Mês', 'Recebido']];
+    for (let i = 0; i < 6; i++) {
+      const d = new Date(agora.getFullYear(), agora.getMonth() - i, 1);
+      const m = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      linhas.push([m, String(pagamentos.filter(p => p.mes === m && p.status === 'pago').reduce((t, p) => t + Number(p.valor || 0), 0).toFixed(2)).replace('.', ',')]);
+    }
+    return linhas;
+  }
+  function linhasEstoque() {
+    return [['Produto', 'Categoria', 'Quantidade', 'Mínimo', 'Preço de venda', 'Custo']].concat(
+      produtos.map(p => [nomeProduto(p), p.categoria || '', Number(p.qtd) || 0, p.minimo || 0, String(Number(p.preco || 0).toFixed(2)).replace('.', ','), String(Number(p.custo || 0).toFixed(2)).replace('.', ',')]));
+  }
+  function linhasMovimentos() {
+    return [['Data', 'Produto', 'Tipo', 'Quantidade', 'Detalhe']].concat(
+      movimentos.map(m => [dataBR(m.data), m.produtoNome || '', m.tipo, m.qtd, m.detalhe || '']));
+  }
+  const csvDe = linhas => linhas.map(linhaCSV).join('\n');
+  const mesExport = () => $('ex-mes').value || mesAtual();
+
+  $('btn-csv-faixa').addEventListener('click', () => baixar(csvDe(linhasFrequenciaFaixa(mesExport())), `frequencia-por-faixa-${mesExport()}.csv`, 'text/csv'));
+  $('btn-csv-receita').addEventListener('click', () => baixar(csvDe(linhasReceita()), 'receita-6-meses.csv', 'text/csv'));
+  $('btn-exportar-tudo').addEventListener('click', () => {
+    const mes = mesExport();
+    const arquivos = [
+      { nome: `frequencia-por-faixa-${mes}.csv`, conteudo: csvDe(linhasFrequenciaFaixa(mes)) },
+      { nome: `alunos-${mes}.csv`, conteudo: csvDe(linhasAlunosMes(mes)) },
+      { nome: `presenca-detalhada-${mes}.csv`, conteudo: csvDe(linhasPresencaDetalhada(mes)) },
+      { nome: `pagamentos-${mes}.csv`, conteudo: csvDe(linhasPagamentos(mes)) },
+      { nome: 'receita-6-meses.csv', conteudo: csvDe(linhasReceita()) },
+      { nome: 'estoque.csv', conteudo: csvDe(linhasEstoque()) },
+      { nome: 'estoque-movimentacoes.csv', conteudo: csvDe(linhasMovimentos()) }
+    ];
+    baixarBlob(criarZip(arquivos), `relatorios-${mes}.zip`);
+  });
 
   $('btn-csv').addEventListener('click', () => {
     const ate = dataLocal(new Date());
@@ -4013,9 +4325,10 @@
 
   // ----- Acompanhamento individual (aba Relatórios) -----
   function linhasIndividual(a, aulas) {
-    return [['Data', 'Dia', 'Turma', 'Horário', 'Situação', 'Como marcou']].concat(aulas.map(x => [
+    return [['Data', 'Dia', 'Turma', 'Horário', 'Situação', 'Como marcou', 'Localização']].concat(aulas.map(x => [
       dataBR(x.data), NOMES_DIA_LONGO[parseISO(x.data).getDay()], x.turmaNome || '', x.horario || '',
-      x.presente ? 'Presente' : (x.abonada ? 'Falta abonada' : 'Faltou'), x.presente ? (x.origem === 'qr' ? 'QR code' : x.origem === 'avulsa' ? 'Presença avulsa' : 'Professor') : ''
+      x.presente ? 'Presente' : (x.abonada ? 'Falta abonada' : 'Faltou'), x.presente ? (x.origem === 'qr' ? 'QR code' : x.origem === 'avulsa' ? 'Presença avulsa' : 'Professor') : '',
+      x.presente ? (x.local === 'dentro' ? 'Na academia' : x.local === 'fora' ? 'Longe da academia' : x.local === 'sem' ? 'Sem localização' : '') : ''
     ]));
   }
 
