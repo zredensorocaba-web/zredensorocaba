@@ -26,6 +26,18 @@
   th { background: #fafafa; }
   .avatar { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; vertical-align: middle; margin-right: 8px; }
   .avatar-v { display: inline-flex; align-items: center; justify-content: center; background: #667eea; color: #fff; font-weight: bold; }
+  .grid-db { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 16px; }
+  .cols { display: flex; align-items: flex-end; gap: 6px; height: 150px; padding-top: 18px; }
+  .cols .c { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; min-width: 0; }
+  .cols .par { display: flex; align-items: flex-end; gap: 2px; width: 100%; justify-content: center; flex: 1; }
+  .cols .b { width: 100%; max-width: 26px; border-radius: 4px 4px 0 0; min-height: 2px; }
+  .cols .v { font-size: 10px; color: #555; white-space: nowrap; height: 14px; }
+  .cols .l { font-size: 11px; color: #777; margin-top: 4px; white-space: nowrap; }
+  .hb { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 13px; }
+  .hb .n { width: 150px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hb .t { flex: 1; background: #eef0f6; border-radius: 6px; height: 16px; overflow: hidden; }
+  .hb .f { height: 100%; border-radius: 6px; }
+  .hb .q { width: 70px; text-align: right; flex-shrink: 0; font-weight: bold; }
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 20px; }
   .stat { background: #667eea; color: #fff; border-radius: 10px; padding: 16px; text-align: center; }
   .stat small { opacity: .9; }
@@ -147,6 +159,15 @@
         <div class="stat"><small>Alunos ativos</small><div id="st-ativos">0</div></div>
         <div class="stat"><small>Turmas</small><div id="st-turmas">0</div></div>
         <div class="stat"><small>Previsto por mês</small><div id="st-previsto">R$ 0</div></div>
+      </div>
+      <div class="stats" id="db-kpis"></div>
+      <div class="grid-db">
+        <div class="card"><h2>📅 Presenças por semana</h2><div id="db-semanas"></div></div>
+        <div class="card"><h2>💰 Recebido nos últimos 6 meses</h2><div id="db-receita"></div></div>
+        <div class="card"><h2>🥋 Alunos por faixa</h2><div id="db-faixas"></div></div>
+        <div class="card"><h2>🗓️ Dia da semana mais cheio</h2><p class="muted" style="margin-top:-6px;">Média de alunos por aula (últimos 60 dias)</p><div id="db-dias"></div></div>
+        <div class="card"><h2>🏆 Mais presentes do mês</h2><div id="db-top"></div></div>
+        <div class="card"><h2>👥 Perfil da academia</h2><div id="db-perfil"></div></div>
       </div>
       <div class="card" id="card-ausentes">
         <h2>⚠️ Alunos que precisam de atenção <span id="ausentes-contagem" class="badge" style="background:#28a745; color:#222;">0</span></h2>
@@ -435,6 +456,31 @@
         <h2>🔔 Avisos de vencimento</h2>
         <p class="muted" style="margin-top:-8px;">Atrasados e que vencem nos próximos 3 dias. O botão abre o WhatsApp do aluno com a mensagem pronta.</p>
         <div id="avisos-lista"></div>
+      </div>
+      <div class="card" id="card-vg">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <h2 style="margin:0;">📈 Visão geral (acumulado)</h2>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <select id="vg-periodo" style="width:auto;">
+              <option value="6">Últimos 6 meses</option>
+              <option value="12" selected>Últimos 12 meses</option>
+              <option value="ano">Ano atual</option>
+              <option value="tudo">Tudo</option>
+            </select>
+            <button class="sm" id="vg-csv">📥 CSV</button>
+          </div>
+        </div>
+        <div class="stats" id="vg-cards" style="margin-top:16px;"></div>
+        <h3 style="margin-top:6px;">Cobrado × recebido por mês</h3>
+        <div id="vg-grafico"></div>
+        <div style="overflow-x:auto; margin-top:12px;">
+          <table>
+            <thead><tr><th>Mês</th><th>Cobrado</th><th>Recebido</th><th>Em aberto</th><th>Taxa</th><th>Mensalidades</th><th>Avulsas</th><th>Alunos que pagaram</th></tr></thead>
+            <tbody id="vg-tabela"></tbody>
+          </table>
+        </div>
+        <h3 style="margin-top:20px;">Maiores valores em atraso (todos os meses)</h3>
+        <div id="vg-devedores"></div>
       </div>
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
@@ -1377,6 +1423,7 @@
       sessoesRecentes = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       renderAlertasAusencia();
       renderRelatorios();
+      renderDashboardGraficos();
     }));
   }
 
@@ -1816,6 +1863,8 @@
   function sincronizarFinanceiro() {
     if (alunosCarregados && configCarregada && pagamentosCarregados) gerarCobrancasDoMes();
     renderFinanceiro();
+    renderVisaoGeral();
+    renderDashboardGraficos();
     renderGraduacao();
     renderFaixas();
     renderRegras();
@@ -3309,6 +3358,155 @@
     baixar(csv, `alunos-${mesAtual()}.csv`, 'text/csv');
   });
 
+
+
+  // ---------- Gráficos simples (sem biblioteca) ----------
+  const COR1 = '#667eea', COR2 = '#28a745', COR3 = '#c9cfe8';
+  const MESES_ABREV = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  const rotuloMes = m => MESES_ABREV[Number(m.slice(5, 7)) - 1] + (m.slice(2, 4) !== hoje().slice(2, 4) ? '/' + m.slice(2, 4) : '');
+  function colunas(itens, fmt = v => v) {
+    const max = Math.max(1, ...itens.flatMap(i => i.vals.map(v => v.n)));
+    return `<div class="cols">${itens.map((i, idx) => `<div class="c"><div class="par">${i.vals.map(v => `<div style="display:flex; flex-direction:column; justify-content:flex-end; align-items:center; height:100%; flex:1; min-width:0;"><div class="v">${v.n ? fmt(v.n) : ''}</div><div class="b" style="height:${Math.round(v.n / max * 100)}%; background:${v.cor};" title="${esc(i.rot)}: ${fmt(v.n)}"></div></div>`).join('')}</div><div class="l">${itens.length > 8 && idx % 2 !== (itens.length - 1) % 2 ? '&nbsp;' : esc(i.rot)}</div></div>`).join('')}</div>`;
+  }
+  function barrasH(itens, fmt = v => v) {
+    const max = Math.max(1, ...itens.map(i => i.n));
+    return itens.length ? itens.map(i => `<div class="hb"><div class="n" title="${esc(i.rot)}">${esc(i.rot)}</div><div class="t"><div class="f" style="width:${Math.round(i.n / max * 100)}%; background:${i.cor || COR1};"></div></div><div class="q">${fmt(i.n)}</div></div>`).join('') : '<p class="muted">Sem dados ainda.</p>';
+  }
+  const reaisCurto = v => 'R$ ' + Math.round(v).toLocaleString('pt-BR');
+  const listaMeses = (de, ate) => { const r = []; let [y, m] = de.split('-').map(Number); const [y2, m2] = ate.split('-').map(Number); while (y < y2 || (y === y2 && m <= m2)) { r.push(`${y}-${String(m).padStart(2, '0')}`); m++; if (m > 12) { m = 1; y++; } } return r; };
+  const mesesAtras = n => { const [y, m] = mesAtual().split('-').map(Number); const d = new Date(y, m - 1 - n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+
+  // ---------- Financeiro: visão geral ----------
+  function dadosVisaoGeral() {
+    const per = $('vg-periodo').value;
+    const fim = mesAtual();
+    const primeiro = pagamentos.reduce((m, p) => (!m || p.mes < m ? p.mes : m), '') || fim;
+    let ini = per === 'tudo' ? primeiro : per === 'ano' ? fim.slice(0, 4) + '-01' : mesesAtras(Number(per) - 1);
+    if (per !== 'tudo' && per !== 'ano' && ini < primeiro) ini = primeiro < fim ? primeiro : fim;
+    const meses = listaMeses(ini, fim);
+    const linhas = meses.map(m => {
+      const ps = pagamentos.filter(p => p.mes === m);
+      const soma = f => ps.filter(f).reduce((t, p) => t + Number(p.valor || 0), 0);
+      const cobrado = soma(() => true), recebido = soma(p => p.status === 'pago');
+      return {
+        mes: m, cobrado, recebido, aberto: cobrado - recebido,
+        mens: soma(p => p.status === 'pago' && !p.avulso), avul: soma(p => p.status === 'pago' && p.avulso),
+        pagantes: new Set(ps.filter(p => p.status === 'pago' && !p.avulso).map(p => p.alunoId)).size,
+        taxa: cobrado ? recebido / cobrado : 0
+      };
+    });
+    return linhas;
+  }
+  function renderVisaoGeral() {
+    if (!$('vg-cards')) return;
+    const L = dadosVisaoGeral();
+    const tot = k => L.reduce((t, l) => t + l[k], 0);
+    const cobrado = tot('cobrado'), recebido = tot('recebido');
+    const atrasado = pagamentos.filter(p => statusEfetivo(p) === 'atrasado').reduce((t, p) => t + Number(p.valor || 0), 0);
+    const mesesCom = L.filter(l => l.cobrado > 0).length || 1;
+    $('vg-cards').innerHTML = [
+      ['Total recebido', reais(recebido)],
+      ['Total cobrado', reais(cobrado)],
+      ['Taxa de recebimento', (cobrado ? Math.round(recebido / cobrado * 100) : 0) + '%'],
+      ['Média mensal recebida', reais(recebido / mesesCom)],
+      ['Em atraso hoje (todos os meses)', reais(atrasado)],
+      ['Mensalidades / Avulsas', `${reaisCurto(tot('mens'))} / ${reaisCurto(tot('avul'))}`]
+    ].map(([t, v]) => `<div class="stat"><small>${t}</small><div style="font-size:19px;">${v}</div></div>`).join('');
+    $('vg-grafico').innerHTML = colunas(L.map(l => ({ rot: rotuloMes(l.mes), vals: [{ n: l.cobrado, cor: COR3 }, { n: l.recebido, cor: COR2 }] })), reaisCurto)
+      + `<p class="muted" style="margin:6px 0 0;"><span style="color:${COR3};">■</span> cobrado &nbsp; <span style="color:${COR2};">■</span> recebido</p>`;
+    $('vg-tabela').innerHTML = [...L].reverse().map(l => `<tr><td>${l.mes.slice(5)}/${l.mes.slice(0, 4)}</td><td>${reais(l.cobrado)}</td><td>${reais(l.recebido)}</td><td>${reais(l.aberto)}</td><td>${Math.round(l.taxa * 100)}%</td><td>${reais(l.mens)}</td><td>${reais(l.avul)}</td><td>${l.pagantes}</td></tr>`).join('')
+      || '<tr><td colspan="8" class="muted">Sem cobranças ainda.</td></tr>';
+    const dev = new Map();
+    pagamentos.filter(p => statusEfetivo(p) === 'atrasado').forEach(p => {
+      const d = dev.get(p.alunoId) || { n: 0, q: 0 }; d.n += Number(p.valor || 0); d.q++; dev.set(p.alunoId, d);
+    });
+    const top = [...dev.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 10);
+    $('vg-devedores').innerHTML = top.length
+      ? barrasH(top.map(([id, d]) => ({ rot: `${nomeAluno(id)} (${d.q}x)`, n: d.n, cor: '#dc3545' })), reais)
+      : '<p class="muted">Ninguém em atraso. 🎉</p>';
+  }
+  $('vg-periodo').addEventListener('change', renderVisaoGeral);
+  $('vg-csv').addEventListener('click', () => {
+    const L = dadosVisaoGeral();
+    const linhas = [['Mês', 'Cobrado', 'Recebido', 'Em aberto', 'Taxa %', 'Mensalidades recebidas', 'Avulsas recebidas', 'Alunos que pagaram']]
+      .concat(L.map(l => [l.mes, l.cobrado.toFixed(2), l.recebido.toFixed(2), l.aberto.toFixed(2), Math.round(l.taxa * 100), l.mens.toFixed(2), l.avul.toFixed(2), l.pagantes]));
+    baixar(linhas.map(linhaCSV).join('\n'), `financeiro-visao-geral-${mesAtual()}.csv`, 'text/csv');
+  });
+
+  // ---------- Dashboard do Início ----------
+  function renderDashboardGraficos() {
+    if (!$('db-kpis')) return;
+    const ativos = alunos.filter(a => a.status === 'ativo');
+    const h = hoje(), mes = mesAtual(), mesAnt = mesesAtras(1);
+    // presenças únicas (aluno + dia + turma)
+    const vistos = new Set(), pres = [];
+    presencas.forEach(p => { if (!p.presente) return; const k = `${p.alunoId}|${p.data}|${p.turmaId}`; if (!vistos.has(k)) { vistos.add(k); pres.push(p); } });
+    const doMes = pres.filter(p => p.data.slice(0, 7) === mes), doAnt = pres.filter(p => p.data.slice(0, 7) === mesAnt);
+    const hojeN = pres.filter(p => p.data === h).length;
+    const doDia = n => Math.min(doAnt.length ? doAnt.filter(p => Number(p.data.slice(8)) <= n).length : 0, 1e9);
+    const diaN = Number(h.slice(8));
+    const antAteHoje = doDia(diaN);
+    const varia = antAteHoje ? Math.round((doMes.length - antAteHoje) / antAteHoje * 100) : null;
+    const pgMes = pagamentos.filter(p => p.mes === mes);
+    const previsto = pgMes.reduce((t, p) => t + Number(p.valor || 0), 0);
+    const recebido = pgMes.filter(p => p.status === 'pago').reduce((t, p) => t + Number(p.valor || 0), 0);
+    const atrasado = pagamentos.filter(p => statusEfetivo(p) === 'atrasado').reduce((t, p) => t + Number(p.valor || 0), 0);
+    const novos = alunos.filter(a => (a.dataInicio || '').slice(0, 7) === mes).length;
+    const nAtrasados = new Set(pagamentos.filter(p => statusEfetivo(p) === 'atrasado').map(p => p.alunoId)).size;
+    const kpi = (t, v, sub) => `<div class="stat"><small>${t}</small><div style="font-size:22px;">${v}</div>${sub ? `<small>${sub}</small>` : ''}</div>`;
+    $('db-kpis').innerHTML = [
+      kpi('Presenças hoje', hojeN),
+      kpi('Presenças no mês', doMes.length, varia == null ? 'sem mês anterior' : `${varia >= 0 ? '▲' : '▼'} ${Math.abs(varia)}% vs mês passado`),
+      kpi('Recebido no mês', reais(recebido), previsto ? `${Math.round(recebido / previsto * 100)}% do cobrado` : 'sem cobranças'),
+      kpi('Em atraso', reais(atrasado), `${nAtrasados} aluno(s)`),
+      kpi('Novos no mês', novos)
+    ].join('');
+
+    // presenças por semana (12 semanas, semanas começam na segunda)
+    const seg = iso => { const d = parseISO(iso); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoDe(d); };
+    const ini = seg(addDias(h, -77));
+    const sem = []; for (let d = ini; d <= h; d = addDias(d, 7)) sem.push(d);
+    const cont = Object.fromEntries(sem.map(d => [d, 0]));
+    pres.forEach(p => { const k = seg(p.data); if (k in cont) cont[k]++; });
+    $('db-semanas').innerHTML = pres.length ? colunas(sem.map(d => ({ rot: d.slice(8) + '/' + d.slice(5, 7), vals: [{ n: cont[d], cor: COR1 }] }))) : '<p class="muted">As presenças vão aparecer aqui.</p>';
+
+    // receita 6 meses
+    const m6 = listaMeses(mesesAtras(5), mes);
+    $('db-receita').innerHTML = colunas(m6.map(m => ({ rot: rotuloMes(m), vals: [{ n: pagamentos.filter(p => p.mes === m && p.status === 'pago').reduce((t, p) => t + Number(p.valor || 0), 0), cor: COR2 }] })), reaisCurto);
+
+    // faixas
+    const ordem = [...FAIXAS_KIDS, ...FAIXAS_ADULTO];
+    const corFaixa = f => ({ branca: '#d9d9d9', azul: '#1e5bbf', roxa: '#7b3fa0', marrom: '#7a4a21', preta: '#222', cinza: '#999', amarela: '#e6c200', laranja: '#f08a00', verde: '#2e9e4f' })[String(f).split('-')[0]] || COR1;
+    const porFaixa = {}; ativos.forEach(a => { const f = a.faixa || 'branca'; porFaixa[f] = (porFaixa[f] || 0) + 1; });
+    $('db-faixas').innerHTML = barrasH(ordem.filter(f => porFaixa[f]).map(f => ({ rot: nomeFaixa(f), n: porFaixa[f], cor: corFaixa(f) })));
+
+    // dia da semana: média de alunos por aula nos últimos 60 dias
+    const de60 = addDias(h, -60), nomesDia = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+    const aulas = new Map(); // data|turma -> presentes
+    pres.filter(p => p.data >= de60 && p.data <= h).forEach(p => { const k = `${p.data}|${p.turmaId}`; aulas.set(k, (aulas.get(k) || 0) + 1); });
+    const somaD = Array(7).fill(0), qtdD = Array(7).fill(0);
+    aulas.forEach((n, k) => { const w = parseISO(k.split('|')[0]).getDay(); somaD[w] += n; qtdD[w]++; });
+    const medias = nomesDia.map((r, i) => ({ rot: r, n: qtdD[i] ? Math.round(somaD[i] / qtdD[i] * 10) / 10 : 0 }));
+    const maxM = Math.max(...medias.map(m => m.n));
+    $('db-dias').innerHTML = maxM ? barrasH(medias.map(m => ({ ...m, cor: m.n === maxM ? COR2 : COR1 })), v => String(v).replace('.', ',')) : '<p class="muted">Sem dados ainda.</p>';
+
+    // mais presentes do mês
+    const porAluno = {}; doMes.forEach(p => { porAluno[p.alunoId] = (porAluno[p.alunoId] || 0) + 1; });
+    const topA = Object.entries(porAluno).filter(([id]) => alunos.some(a => a.id === id)).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    $('db-top').innerHTML = barrasH(topA.map(([id, n], i) => ({ rot: `${['🥇', '🥈', '🥉', '4º', '5º'][i]} ${nomeAluno(id)}`, n, cor: COR2 })), v => v + ' aulas');
+
+    // perfil
+    const kids = ativos.filter(a => ehKids(a.faixa)).length;
+    const idades = ativos.map(a => idadeDe(a.dataNascimento)).filter(i => i != null);
+    const media = idades.length ? Math.round(idades.reduce((t, i) => t + i, 0) / idades.length) : null;
+    const por = st => alunos.filter(a => (a.status || 'ativo') === st).length;
+    $('db-perfil').innerHTML = barrasH([
+      { rot: 'Adultos', n: ativos.length - kids, cor: COR1 },
+      { rot: 'Kids', n: kids, cor: '#f08a00' },
+      { rot: 'Trancados', n: por('trancado'), cor: '#999' },
+      { rot: 'Inativos', n: por('inativo'), cor: '#ccc' }
+    ]) + (media != null ? `<p class="muted" style="margin:8px 0 0;">Idade média dos alunos ativos: <b>${media} anos</b></p>` : '');
+  }
 
   // ---------- Encerrar período de teste ----------
   function alvosLimpeza() {
