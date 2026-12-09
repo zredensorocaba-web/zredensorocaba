@@ -665,6 +665,23 @@
         <div style="margin-top:18px;"><button id="btn-salvar-config">💾 Salvar configurações</button> <button id="btn-backup" class="sec" style="margin-left:8px;">📦 Baixar backup (JSON)</button></div>
         <div id="cfg-msg"></div>
       </div>
+
+      <div class="card" id="card-limpeza">
+        <h2>🧹 Encerrar período de teste</h2>
+        <p class="muted" style="margin-top:-6px;">Use uma vez, ao começar a operação de verdade. Limpa o que ficou do piloto para não virar dívida nem falta de aluno. Faça o backup antes.</p>
+        <div class="row">
+          <div><label>A operação real começa no mês</label><input type="month" id="lp-mes"></div>
+          <div><label>Apagar presenças e aulas anteriores a</label><input type="date" id="lp-data"></div>
+        </div>
+        <label style="font-weight:normal; display:flex; gap:8px; align-items:flex-start; margin-top:8px;"><input type="checkbox" id="lp-cobr" style="width:auto; margin-top:4px;" checked> <span>Apagar <b>cobranças não pagas</b> de meses anteriores (mensalidades e avulsas). As cobranças <b>pagas</b> são mantidas.</span></label>
+        <label style="font-weight:normal; display:flex; gap:8px; align-items:flex-start;"><input type="checkbox" id="lp-pres" style="width:auto; margin-top:4px;"> <span>Apagar <b>presenças e aulas</b> anteriores à data acima (evita que o piloto conte como falta ou dispare alertas de aluno sumido).</span></label>
+        <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="sec" id="lp-previa">🔍 Ver o que será apagado</button>
+          <button type="button" class="sec" id="lp-backup">📦 Baixar backup antes</button>
+          <button type="button" class="del" id="lp-apagar">🗑️ Apagar</button>
+        </div>
+        <div id="lp-resumo" style="margin-top:10px;"></div>
+      </div>
     </div>
   </main>
 </section>
@@ -1266,6 +1283,7 @@
     }
     $('cfg-pix').value = config.chavePix || '';
     $('cfg-destaque').checked = !!config.destaqueAula;
+    if (!$('lp-mes').value) { $('lp-mes').value = mesAtual(); $('lp-data').value = mesAtual() + '-01'; }
     $('cfg-tela-frase').value = config.telaFrase || '';
     $('cfg-tela-avisos').value = config.telaAvisos || '';
     $('cfg-tela-presentes').checked = config.telaPresentes !== false;
@@ -3290,6 +3308,62 @@
     const csv = linhas.map(l => l.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\n');
     baixar(csv, `alunos-${mesAtual()}.csv`, 'text/csv');
   });
+
+
+  // ---------- Encerrar período de teste ----------
+  function alvosLimpeza() {
+    const mes = $('lp-mes').value || mesAtual();
+    const data = $('lp-data').value || `${mes}-01`;
+    const cobr = $('lp-cobr').checked
+      ? pagamentos.filter(p => p.mes < mes && p.status !== 'pago')
+      : [];
+    const pres = $('lp-pres').checked ? presencas.filter(p => p.data < data) : [];
+    const sess = $('lp-pres').checked ? sessoesRecentes.filter(x => x.data < data && !x.ativa) : [];
+    const comProduto = cobr.filter(p => p.produtoId);
+    return { mes, data, cobr, pres, sess, comProduto, pagasMantidas: pagamentos.filter(p => p.mes < mes && p.status === 'pago').length };
+  }
+  function resumoLimpeza() {
+    const a = alvosLimpeza();
+    const linhas = [];
+    if ($('lp-cobr').checked) {
+      linhas.push(`<li><b>${a.cobr.length}</b> cobrança(s) não paga(s) anteriores a ${a.mes.split('-').reverse().join('/')} (${reais(a.cobr.reduce((t, p) => t + Number(p.valor || 0), 0))})</li>`);
+      linhas.push(`<li>${a.pagasMantidas} cobrança(s) paga(s) desses meses serão <b>mantidas</b></li>`);
+      if (a.comProduto.length) linhas.push(`<li style="color:#856404;">${a.comProduto.length} cobrança(s) de venda de produto serão apagadas, mas o estoque <b>não</b> volta sozinho (ajuste na aba Estoque se precisar)</li>`);
+    }
+    if ($('lp-pres').checked) linhas.push(`<li><b>${a.pres.length}</b> presença(s) e <b>${a.sess.length}</b> aula(s) anteriores a ${dataBR(a.data)}</li>`);
+    $('lp-resumo').innerHTML = linhas.length
+      ? `<div style="background:#f8f9fa; border-radius:8px; padding:10px 14px;"><b>Será apagado:</b><ul style="margin:6px 0 0;">${linhas.join('')}</ul></div>`
+      : '<p class="muted">Marque pelo menos uma opção.</p>';
+    return a;
+  }
+  $('lp-previa').addEventListener('click', resumoLimpeza);
+  $('lp-backup').addEventListener('click', () => $('btn-backup').click());
+  $('lp-apagar').addEventListener('click', async () => {
+    if (!$('lp-cobr').checked && !$('lp-pres').checked) return resumoLimpeza();
+    const a = resumoLimpeza();
+    const total = a.cobr.length + a.pres.length + a.sess.length;
+    if (!total) return alert('Não há nada para apagar com essas opções.');
+    if (!confirm(`Apagar ${a.cobr.length} cobrança(s), ${a.pres.length} presença(s) e ${a.sess.length} aula(s)?\n\nEsta ação não pode ser desfeita. Você baixou o backup?`)) return;
+    if ((prompt('Para confirmar, digite APAGAR:') || '').trim().toUpperCase() !== 'APAGAR') return alert('Cancelado: a palavra não confere.');
+    const btn = $('lp-apagar');
+    btn.disabled = true;
+    try {
+      const refs = [
+        ...a.cobr.map(p => doc(db, 'pagamentos', p.id)),
+        ...a.pres.map(p => doc(db, 'presencas', p.id)),
+        ...a.sess.map(x => doc(db, 'sessoes', x.id))
+      ];
+      for (let i = 0; i < refs.length; i += 20) {
+        await Promise.all(refs.slice(i, i + 20).map(r => deleteDoc(r)));
+        $('lp-resumo').innerHTML = `<p class="muted">Apagando... ${Math.min(i + 20, refs.length)} de ${refs.length}</p>`;
+      }
+      $('lp-resumo').innerHTML = `<p style="color:#155724; background:#d4edda; padding:8px 12px; border-radius:6px;">Pronto! ${refs.length} registro(s) apagado(s). O sistema começa limpo a partir de ${a.mes.split('-').reverse().join('/')}.</p>`;
+    } catch (err) {
+      $('lp-resumo').innerHTML = `<p style="color:#721c24; background:#f8d7da; padding:8px 12px; border-radius:6px;">Não foi possível apagar tudo: ${esc(err.message)}. Confira o que restou e tente de novo.</p>`;
+    }
+    btn.disabled = false;
+  });
+  ['lp-mes', 'lp-data', 'lp-cobr', 'lp-pres'].forEach(id => $(id).addEventListener('change', () => { if (id === 'lp-mes' && $('lp-mes').value) $('lp-data').value = `${$('lp-mes').value}-01`; $('lp-resumo').innerHTML = ''; }));
 
   // ---------- Backup ----------
   $('btn-backup').addEventListener('click', () => {
