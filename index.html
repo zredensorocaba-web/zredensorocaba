@@ -712,6 +712,18 @@
         <div id="cfg-msg"></div>
       </div>
 
+      <div class="card" id="card-portal">
+        <h2>🔗 Portal do aluno</h2>
+        <p class="muted" style="margin-top:-6px;">Cada aluno pode ter um link pessoal para acompanhar faixa, presenças e (se você quiser) o financeiro. Ative um a um pelo botão <b>🔗 Portal</b> na lista de alunos, ou todos de uma vez aqui.</p>
+        <label style="font-weight:normal; display:flex; gap:8px; align-items:flex-start;"><input type="checkbox" id="cfg-portal-fin" style="width:auto; margin-top:4px;"> <span>Mostrar o <b>financeiro</b> no portal dos novos links (dá para mudar aluno por aluno depois)</span></label>
+        <p class="muted" id="portal-contagem" style="margin:10px 0;"></p>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="sec" id="portal-todos">✅ Ativar para todos os alunos ativos</button>
+          <button type="button" class="del" id="portal-desativar-todos">🚫 Desativar todos os links</button>
+        </div>
+        <div id="portal-msg"></div>
+      </div>
+
       <div class="card" id="card-limpeza">
         <h2>🧹 Encerrar período de teste</h2>
         <p class="muted" style="margin-top:-6px;">Use uma vez, ao começar a operação de verdade. Limpa o que ficou do piloto para não virar dívida nem falta de aluno. Faça o backup antes.</p>
@@ -740,6 +752,19 @@
     <div id="aluno-destaque"></div>
     <div id="aluno-status"></div>
     <div id="aluno-lista" style="display:grid; gap:8px; margin-top:14px; text-align:left;"></div>
+  </div>
+</section>
+
+<section id="tela-portal" class="hidden">
+  <div style="max-width:560px; margin:0 auto; padding:14px;">
+    <div id="pt-topo" style="border-radius:14px; color:#fff; padding:20px 16px; text-align:center; margin-bottom:14px;">
+      <img id="pt-logo" class="hidden" alt="" style="max-height:60px; max-width:200px; object-fit:contain; background:rgba(255,255,255,.92); border-radius:10px; padding:6px; margin-bottom:8px;">
+      <div id="pt-academia" style="opacity:.95; font-size:14px;"></div>
+      <h2 id="pt-nome" style="margin:4px 0 0; color:#fff; border:0;"></h2>
+    </div>
+    <div id="pt-status"></div>
+    <div id="pt-corpo"></div>
+    <p id="pt-rodape" class="muted" style="text-align:center; font-size:12px; margin:18px 0;"></p>
   </div>
 </section>
 
@@ -884,6 +909,14 @@
   </div>
 </div>
 
+<div id="modal-portal" class="modal">
+  <div class="modal-box">
+    <h3>🔗 Portal do aluno</h3>
+    <div id="mp-corpo"></div>
+    <div class="acoes"><button type="button" class="sec" data-fechar="modal-portal">Fechar</button></div>
+  </div>
+</div>
+
 <!-- MODAL TURMA -->
 <div id="modal-turma" class="modal">
   <form class="modal-box" id="form-turma">
@@ -970,6 +1003,7 @@
 
   // Se o link veio do QR code (?sessao=...), abre o check-in do aluno sem login
   const modoAluno = new URLSearchParams(location.search).has('sessao');
+  const modoPortal = !modoAluno && new URLSearchParams(location.search).has('p');
 
   // ---------- Login ----------
   $('form-login').addEventListener('submit', async e => {
@@ -989,6 +1023,8 @@
 
   if (modoAluno) {
     iniciarModoAluno();
+  } else if (modoPortal) {
+    iniciarPortal();
   } else onAuthStateChanged(auth, user => {
     if (user) {
       $('tela-login').classList.add('hidden');
@@ -1104,6 +1140,7 @@
           <button class="sm" data-grau="${a.id}">🥋 Grau</button>
           <button class="sm" data-historico="${a.id}">🎖️ Histórico</button>
           <button class="sm" data-faixa-up="${a.id}">⬆️ Faixa</button>
+          <button class="sm" data-portal="${a.id}">🔗 Portal${a.portalCodigo ? ' ✅' : ''}</button>
           <button class="sm" data-editar-aluno="${a.id}">✏️ Editar</button>
           <button class="sm sec" data-status-aluno="${a.id}">${(a.status || 'ativo') === 'ativo' ? '⏸️ Trancar/Inativar' : '▶️ Reativar'}</button>
           <button class="sm del" data-excluir-aluno="${a.id}">🗑️</button>
@@ -1239,11 +1276,14 @@
   $('lista-alunos').addEventListener('click', async e => {
     const editar = e.target.closest('[data-editar-aluno]');
     const excluir = e.target.closest('[data-excluir-aluno]');
+    const portalBtn = e.target.closest('[data-portal]');
+    if (portalBtn) abrirModalPortal(portalBtn.dataset.portal);
     if (editar) abrirModalAluno(editar.dataset.editarAluno);
     if (excluir) {
       const id = excluir.dataset.excluirAluno;
       const a = alunos.find(x => x.id === id);
       if (confirm(`ATENÇÃO: excluir ${a?.nome} apaga a ficha inteira (graus, histórico de faixas, contato) e não pode ser desfeito.\n\nSe o aluno só parou de treinar, use "⏸️ Trancar/Inativar", que guarda todo o histórico.\n\nExcluir mesmo assim?`)) {
+        if (a && a.portalCodigo) { try { await deleteDoc(doc(db, 'portal', a.portalCodigo)); } catch (err) { /* sem permissão: segue */ } }
         await deleteDoc(doc(db, 'alunos', id));
       }
     }
@@ -1328,6 +1368,7 @@
       $('cfg-logo-preview').classList.remove('hidden');
     }
     $('cfg-pix').value = config.chavePix || '';
+    $('cfg-portal-fin').checked = !!config.portalFinanceiroPadrao;
     $('cfg-destaque').checked = !!config.destaqueAula;
     if (!$('lp-mes').value) { $('lp-mes').value = mesAtual(); $('lp-data').value = mesAtual() + '-01'; }
     $('cfg-tela-frase').value = config.telaFrase || '';
@@ -1368,6 +1409,7 @@
         planos,
         requisitos,
         chavePix: $('cfg-pix').value.trim(),
+        portalFinanceiroPadrao: $('cfg-portal-fin').checked,
         destaqueAula: $('cfg-destaque').checked,
         telaFrase: $('cfg-tela-frase').value.trim(),
         telaAvisos: $('cfg-tela-avisos').value.trim(),
@@ -1414,6 +1456,7 @@
     }));
     unsubs.push(onSnapshot(collection(db, 'presencas'), snap => {
       presencas = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      presencasCarregadas = true;
       presencasHoje = presencas.filter(p => p.data === hoje());
       sincronizarFinanceiro();
       renderPresenca();
@@ -1421,9 +1464,11 @@
     // Aulas realizadas nos últimos 180 dias: base para calcular faltas de cada aluno
     unsubs.push(onSnapshot(query(collection(db, 'sessoes'), where('data', '>=', addDias(hoje(), -180))), snap => {
       sessoesRecentes = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      sessoesCarregadas = true;
       renderAlertasAusencia();
       renderRelatorios();
       renderDashboardGraficos();
+      agendarSyncPortal();
     }));
   }
 
@@ -1862,6 +1907,7 @@
   // Só gera cobranças quando todos os dados já chegaram, para não duplicar
   function sincronizarFinanceiro() {
     if (alunosCarregados && configCarregada && pagamentosCarregados) gerarCobrancasDoMes();
+    agendarSyncPortal();
     renderFinanceiro();
     renderVisaoGeral();
     renderDashboardGraficos();
@@ -3508,6 +3554,321 @@
     ]) + (media != null ? `<p class="muted" style="margin:8px 0 0;">Idade média dos alunos ativos: <b>${media} anos</b></p>` : '');
   }
 
+
+  // ================= PORTAL DO ALUNO =================
+  let presencasCarregadas = false, sessoesCarregadas = false, portalErro = '';
+  const portalCache = new Map(); // codigo -> último conteúdo publicado (sem a hora)
+  let timerPortal = null;
+
+  const corDaFaixa = f => CORES_FAIXA[String(f || 'branca').split('-')[0]] || '#667eea';
+  const linkPortal = cod => location.origin + location.pathname + '?p=' + cod;
+
+  function gerarCodigoPortal() {
+    const letras = 'abcdefghijkmnpqrstuvwxyz23456789';
+    const b = new Uint8Array(24);
+    crypto.getRandomValues(b);
+    return [...b].map(x => letras[x % letras.length]).join('');
+  }
+
+  function dadosPortal(a) {
+    const h = hoje(), mes = mesAtual();
+    const ehMes = x => x.data.slice(0, 7) === mes;
+    const aulas = aulasDoAluno(a, addDias(h, -180), h, true);
+    const validas = aulas.filter(x => !x.abonada);
+    let seq = 0;
+    for (let i = validas.length - 1; i >= 0 && validas[i].presente; i--) seq++;
+    const entrada = [...(a.historico_faixa || [])].reverse().find(x => x.faixa === a.faixa);
+    const inicioFaixa = (entrada && entrada.data) || a.dataInicio || '';
+    const st = statusGraduacao(a);
+    const prox = (() => { try { return proximaFaixa(a); } catch (e) { return ''; } })();
+    const turmasAluno = turmas.filter(t => (a.turmas || []).includes(t.id));
+    const hojeCod = MAPA_DIA[new Date().getDay()];
+    const mostrarFin = !!a.portalFinanceiro;
+    const dados = {
+      v: 1,
+      academia: { nome: config.nome || '', cor1: config.cor1 || '#667eea', cor2: config.cor2 || '#764ba2', logo: (config.logo && config.logo.length < 120000) ? config.logo : '' },
+      nome: a.nome || '',
+      status: a.status || 'ativo',
+      faixa: {
+        chave: a.faixa || 'branca', nome: nomeFaixa(a.faixa),
+        graus: (a.graus || []).filter(g => g.faixa === a.faixa).length,
+        aulasDesdeGrau: st.aulas, req: st.req, pct: st.pct,
+        desde: inicioFaixa,
+        proxima: prox && typeof prox === 'string' ? nomeFaixa(prox) : ''
+      },
+      historicoFaixas: (a.historico_faixa || []).slice(-8).map(x => ({ nome: nomeFaixa(x.faixa), chave: x.faixa, data: x.data })),
+      graus: (a.graus || []).slice(-10).map(g => ({ faixa: nomeFaixa(g.faixa), grau: g.grau, data: g.data })),
+      pres: {
+        mesAulas: aulas.filter(x => ehMes(x) && x.presente).length,
+        mesFaltas: aulas.filter(x => ehMes(x) && !x.presente && !x.abonada).length,
+        sequencia: seq,
+        total: new Set(presencas.filter(p => p.alunoId === a.id && p.presente).map(p => `${p.data}|${p.turmaId}`)).size,
+        ultima: ultimaPresenca(a) || '',
+        lista: aulas.filter(x => x.data >= addDias(h, -60)).reverse().slice(0, 40)
+          .map(x => ({ data: x.data, turma: x.turmaNome || '', presente: !!x.presente, abonada: !!x.abonada }))
+      },
+      turmas: turmasAluno.map(t => ({ nome: t.nome, horario: t.horario || '', dias: t.dias || [] })),
+      hoje: turmasAluno.filter(t => (t.dias || []).includes(hojeCod)).map(t => {
+        const pl = planoDe(h, t.id);
+        return { turma: t.nome, horario: t.horario || '', tema: pl && pl.tema ? pl.tema : '' };
+      }),
+      avisos: avisosFixos(),
+      fin: null
+    };
+    if (mostrarFin) {
+      dados.fin = {
+        plano: NOMES_PLANO[a.plano || '2x'], valor: valorDoAluno(a), pix: config.chavePix || '',
+        itens: pagamentos.filter(p => p.alunoId === a.id)
+          .sort((x, y) => (y.vencimento || '').localeCompare(x.vencimento || '')).slice(0, 12)
+          .map(p => ({
+            desc: p.avulso ? (p.descricao || 'Cobrança avulsa') : 'Mensalidade ' + p.mes.slice(5) + '/' + p.mes.slice(0, 4),
+            valor: Number(p.valor || 0), venc: p.vencimento || '', status: statusEfetivo(p), pago: p.dataPagamento || ''
+          }))
+      };
+    }
+    return dados;
+  }
+
+  async function publicarPortal(a, forcar = false) {
+    if (!a.portalCodigo) return;
+    const dados = dadosPortal(a);
+    const chave = JSON.stringify(dados);
+    if (!forcar && portalCache.get(a.portalCodigo) === chave) return;
+    await setDoc(doc(db, 'portal', a.portalCodigo), { ...dados, atualizadoEm: new Date().toISOString() });
+    portalCache.set(a.portalCodigo, chave);
+  }
+
+  function portalPronto() {
+    return alunosCarregados && configCarregada && pagamentosCarregados && presencasCarregadas && sessoesCarregadas;
+  }
+  function agendarSyncPortal() {
+    clearTimeout(timerPortal);
+    timerPortal = setTimeout(async () => {
+      if (!portalPronto()) return;
+      const lista = alunos.filter(a => a.portalCodigo);
+      atualizarContagemPortal();
+      for (const a of lista) {
+        try { await publicarPortal(a); portalErro = ''; }
+        catch (err) { portalErro = err.message || String(err); break; }
+      }
+      if (portalErro) console.warn('Portal: não foi possível publicar —', portalErro);
+    }, 2500);
+  }
+  function atualizarContagemPortal() {
+    const el = $('portal-contagem');
+    if (el) el.textContent = `${alunos.filter(a => a.portalCodigo).length} aluno(s) com portal ativo.`;
+  }
+  const AVISO_REGRAS_PORTAL = 'Não foi possível publicar. Falta liberar a coleção "portal" nas regras do Firestore (leitura de um documento por vez para qualquer pessoa; escrita só para usuários logados).';
+
+  // ----- Janela do portal (por aluno) -----
+  let portalAlunoId = null;
+  function abrirModalPortal(id) {
+    portalAlunoId = id;
+    renderModalPortal();
+    $('modal-portal').classList.add('show');
+  }
+  function renderModalPortal(aviso = '') {
+    const a = alunos.find(x => x.id === portalAlunoId);
+    if (!a) return;
+    const c = $('mp-corpo');
+    if (!a.portalCodigo) {
+      c.innerHTML = `<p><b>${esc(a.nome)}</b> ainda não tem portal.</p>
+        <p class="muted">Ao ativar, é criado um link pessoal. Só quem receber o link consegue ver os dados desse aluno.</p>
+        <label style="font-weight:normal; display:flex; gap:8px; align-items:flex-start;"><input type="checkbox" id="mp-fin" style="width:auto; margin-top:4px;" ${config.portalFinanceiroPadrao ? 'checked' : ''}> <span>Mostrar o financeiro no portal</span></label>
+        <div style="margin-top:12px;"><button type="button" id="mp-ativar">✅ Ativar portal</button></div>${aviso ? `<div class="msg erro">${esc(aviso)}</div>` : ''}`;
+      return;
+    }
+    const link = linkPortal(a.portalCodigo);
+    const menor = a.responsavel && String(a.responsavel.telefone || '').replace(/\D/g, '').length >= 10;
+    const proprio = String(a.telefone || '').replace(/\D/g, '').length >= 10;
+    c.innerHTML = `<p><b>${esc(a.nome)}</b> · portal <span class="badge b-ativo">ativo</span></p>
+      <label>Link pessoal</label>
+      <input type="text" id="mp-link" readonly value="${esc(link)}" onclick="this.select()">
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin:8px 0;">
+        <button type="button" class="sm" id="mp-copiar">📋 Copiar</button>
+        <button type="button" class="sm" id="mp-abrir">👁️ Ver como o aluno vê</button>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin:8px 0;">
+        <button type="button" class="sm" id="mp-zap-aluno" ${proprio ? '' : 'disabled title="Aluno sem telefone"'}>📲 Enviar ao aluno</button>
+        <button type="button" class="sm" id="mp-zap-resp" ${menor ? '' : 'disabled title="Sem responsável com telefone"'}>📲 Enviar ao responsável</button>
+      </div>
+      <label style="font-weight:normal; display:flex; gap:8px; align-items:flex-start; margin-top:12px;"><input type="checkbox" id="mp-fin" style="width:auto; margin-top:4px;" ${a.portalFinanceiro ? 'checked' : ''}> <span>Mostrar o <b>financeiro</b> neste portal</span></label>
+      <hr style="margin:14px 0; border:0; border-top:1px solid #eee;">
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button type="button" class="sm sec" id="mp-novo">🔄 Gerar novo link</button>
+        <button type="button" class="sm del" id="mp-desativar">🚫 Desativar</button>
+      </div>
+      <p class="muted" style="margin-top:8px;">Gerar novo link ou desativar faz o link antigo parar de funcionar.</p>
+      ${aviso ? `<div class="msg erro">${esc(aviso)}</div>` : ''}`;
+  }
+  async function ativarPortalDe(a, fin) {
+    const codigo = gerarCodigoPortal();
+    await setDoc(doc(db, 'alunos', a.id), { portalCodigo: codigo, portalFinanceiro: !!fin }, { merge: true });
+    a.portalCodigo = codigo; a.portalFinanceiro = !!fin; // o snapshot confirma em seguida
+    await publicarPortal(a, true);
+  }
+  async function desativarPortalDe(a) {
+    const cod = a.portalCodigo;
+    if (!cod) return;
+    try { await deleteDoc(doc(db, 'portal', cod)); } catch (err) { /* se não existir/sem permissão, segue */ }
+    portalCache.delete(cod);
+    await setDoc(doc(db, 'alunos', a.id), { portalCodigo: '', portalFinanceiro: false }, { merge: true });
+    a.portalCodigo = ''; a.portalFinanceiro = false;
+  }
+  function zapPortal(a, paraResp) {
+    const r = a.responsavel || {};
+    let tel = String(paraResp ? r.telefone : a.telefone).replace(/\D/g, '');
+    if (tel.length < 10) return alert('Telefone não cadastrado.');
+    if (tel.length <= 11) tel = '55' + tel;
+    const primeiro = (a.nome || '').split(' ')[0];
+    const fin = a.portalFinanceiro ? ' e o financeiro' : '';
+    const texto = paraResp
+      ? `Olá ${(r.nome || '').split(' ')[0]}! 🥋 Aqui é da ${config.nome}. Este é o espaço do(a) ${primeiro}: dá para acompanhar a faixa, as presenças${fin} por este link pessoal:\n${linkPortal(a.portalCodigo)}`
+      : `Olá ${primeiro}! 🥋 Este é o seu espaço da ${config.nome}: acompanhe sua faixa, suas presenças${fin} por este link pessoal:\n${linkPortal(a.portalCodigo)}`;
+    window.open(`https://wa.me/${tel}?text=${encodeURIComponent(texto)}`, '_blank');
+  }
+  $('mp-corpo').addEventListener('click', async e => {
+    const a = alunos.find(x => x.id === portalAlunoId);
+    if (!a) return;
+    const id = e.target.id;
+    try {
+      if (id === 'mp-ativar') {
+        e.target.disabled = true;
+        await ativarPortalDe(a, $('mp-fin').checked);
+        renderModalPortal();
+      } else if (id === 'mp-copiar') {
+        try { await navigator.clipboard.writeText(linkPortal(a.portalCodigo)); e.target.textContent = '✅ Copiado'; }
+        catch (err) { $('mp-link').select(); document.execCommand('copy'); e.target.textContent = '✅ Copiado'; }
+      } else if (id === 'mp-abrir') {
+        window.open(linkPortal(a.portalCodigo), '_blank');
+      } else if (id === 'mp-zap-aluno') zapPortal(a, false);
+      else if (id === 'mp-zap-resp') zapPortal(a, true);
+      else if (id === 'mp-novo') {
+        if (!confirm('Gerar um novo link? O link atual deixa de funcionar e você precisará enviar o novo.')) return;
+        const fin = a.portalFinanceiro;
+        await desativarPortalDe(a);
+        await ativarPortalDe(a, fin);
+        renderModalPortal();
+      } else if (id === 'mp-desativar') {
+        if (!confirm('Desativar o portal deste aluno? O link para de funcionar.')) return;
+        await desativarPortalDe(a);
+        renderModalPortal();
+      }
+    } catch (err) {
+      renderModalPortal(/permission|insufficient/i.test(err.message || '') ? AVISO_REGRAS_PORTAL : 'Erro: ' + (err.message || err));
+    }
+  });
+  $('mp-corpo').addEventListener('change', async e => {
+    if (e.target.id !== 'mp-fin') return;
+    const a = alunos.find(x => x.id === portalAlunoId);
+    if (!a || !a.portalCodigo) return; // antes de ativar, só vale o que estiver marcado ao clicar em ativar
+    try {
+      await setDoc(doc(db, 'alunos', a.id), { portalFinanceiro: e.target.checked }, { merge: true });
+      a.portalFinanceiro = e.target.checked;
+      await publicarPortal(a, true);
+    } catch (err) { renderModalPortal('Erro: ' + (err.message || err)); }
+  });
+
+  $('portal-todos').addEventListener('click', async () => {
+    const alvo = alunos.filter(a => (a.status || 'ativo') === 'ativo' && !a.portalCodigo);
+    if (!alvo.length) return msg('portal-msg', 'Todos os alunos ativos já têm portal.', 'ok');
+    if (!confirm(`Criar o portal para ${alvo.length} aluno(s) ativo(s)? Nenhum link é enviado automaticamente: você envia depois, aluno por aluno.`)) return;
+    try {
+      for (const a of alvo) await ativarPortalDe(a, !!config.portalFinanceiroPadrao);
+      msg('portal-msg', `Pronto! ${alvo.length} portal(is) criado(s).`, 'ok');
+    } catch (err) {
+      msg('portal-msg', /permission|insufficient/i.test(err.message || '') ? AVISO_REGRAS_PORTAL : 'Erro: ' + err.message);
+    }
+    atualizarContagemPortal();
+  });
+  $('portal-desativar-todos').addEventListener('click', async () => {
+    const alvo = alunos.filter(a => a.portalCodigo);
+    if (!alvo.length) return msg('portal-msg', 'Nenhum portal ativo.', 'ok');
+    if (!confirm(`Desativar o portal de ${alvo.length} aluno(s)? Todos os links deixam de funcionar.`)) return;
+    try {
+      for (const a of alvo) await desativarPortalDe(a);
+      msg('portal-msg', 'Todos os links foram desativados.', 'ok');
+    } catch (err) { msg('portal-msg', 'Erro: ' + err.message); }
+    atualizarContagemPortal();
+  });
+
+  // ----- Página do aluno (abre com ?p=codigo, sem login) -----
+  async function iniciarPortal() {
+    $('tela-portal').classList.remove('hidden');
+    const cod = new URLSearchParams(location.search).get('p') || '';
+    const status = $('pt-status');
+    $('pt-topo').style.background = 'linear-gradient(135deg,#667eea,#764ba2)';
+    const erro = t => { status.innerHTML = `<div class="msg erro">${esc(t)}</div>`; };
+    async function carregar() {
+      let snap;
+      try { snap = await getDoc(doc(db, 'portal', cod)); }
+      catch (err) { return erro('Não foi possível abrir agora. Verifique sua conexão e tente de novo.'); }
+      if (!snap.exists()) { $('pt-corpo').innerHTML = ''; return erro('Este link não está ativo. Peça um novo link à academia.'); }
+      status.innerHTML = '';
+      desenharPortal(snap.data());
+    }
+    await carregar();
+    $('pt-corpo').addEventListener('click', e => { if (e.target.closest('#pt-atualizar')) carregar(); });
+  }
+
+  function desenharPortal(d) {
+    const ac = d.academia || {};
+    document.title = ac.nome || 'Meu espaço';
+    $('pt-topo').style.background = `linear-gradient(135deg, ${esc(ac.cor1 || '#667eea')}, ${esc(ac.cor2 || '#764ba2')})`;
+    const logo = $('pt-logo');
+    if (ac.logo && /^data:image\//.test(ac.logo)) { logo.src = ac.logo; logo.classList.remove('hidden'); } else logo.classList.add('hidden');
+    $('pt-academia').textContent = ac.nome || '';
+    $('pt-nome').textContent = d.nome || '';
+    const f = d.faixa || {}, p = d.pres || {};
+    const nomesDia = { dom: 'Dom', seg: 'Seg', ter: 'Ter', qua: 'Qua', qui: 'Qui', sex: 'Sex', sab: 'Sáb' };
+    const bolinha = c => `<span style="display:inline-block; width:14px; height:14px; border-radius:50%; background:${esc(corDaFaixa(c))}; border:1px solid #bbb; vertical-align:middle; margin-right:6px;"></span>`;
+    const dias = f.desde ? Math.max(0, Math.floor((Date.now() - new Date(f.desde + 'T12:00:00').getTime()) / 86400000)) : null;
+    const tempo = dias == null ? '' : dias >= 60 ? `${Math.floor(dias / 30)} meses na faixa` : `${dias} dias na faixa`;
+    let html = '';
+    if (d.status && d.status !== 'ativo') html += `<div class="msg erro">Matrícula ${esc(d.status)}. Fale com a academia para retomar.</div>`;
+
+    if ((d.hoje || []).length) html += `<div class="card"><h2>📅 Hoje</h2>${d.hoje.map(h => `<div style="padding:8px 10px; background:#f5f6ff; border-left:4px solid #667eea; border-radius:6px; margin-bottom:6px;"><b>${esc(h.horario)} · ${esc(h.turma)}</b>${h.tema ? `<br>📌 ${esc(h.tema)}` : ''}</div>`).join('')}</div>`;
+
+    html += `<div class="card"><h2>🥋 Minha faixa</h2>
+      <div style="font-size:20px; font-weight:700;">${bolinha(f.chave)}${esc(f.nome || '')}</div>
+      <div class="muted" style="margin:4px 0 10px;">${f.graus ? f.graus + 'º grau' : 'Sem graus ainda'}${tempo ? ' · ' + esc(tempo) : ''}</div>
+      <div style="background:#e8e8e8; height:12px; border-radius:6px; overflow:hidden;"><div style="width:${Number(f.pct) || 0}%; height:100%; background:${(f.pct || 0) >= 100 ? '#28a745' : '#667eea'};"></div></div>
+      <small class="muted">${Number(f.aulasDesdeGrau) || 0} de ${Number(f.req) || 0} aulas para o próximo grau${(f.pct || 0) >= 100 ? ' — pronto(a) para avaliação! 🎉' : ''}</small>
+      ${(d.historicoFaixas || []).length > 1 ? `<h3 style="margin:14px 0 6px;">Minha jornada</h3>${d.historicoFaixas.map(h => `<div>${bolinha(h.chave)}${esc(h.nome)} <span class="muted">· ${esc(dataBR(h.data))}</span></div>`).join('')}` : ''}
+      ${(d.graus || []).length ? `<h3 style="margin:14px 0 6px;">Graus recebidos</h3>${d.graus.slice().reverse().map(g => `<div>${esc(g.grau)}º grau · ${esc(g.faixa)} <span class="muted">· ${esc(dataBR(g.data))}</span></div>`).join('')}` : ''}
+    </div>`;
+
+    html += `<div class="card"><h2>✅ Minhas presenças</h2>
+      <div class="stats" style="margin-bottom:10px;">
+        <div class="stat"><small>Aulas no mês</small><div>${Number(p.mesAulas) || 0}</div></div>
+        <div class="stat"><small>Faltas no mês</small><div>${Number(p.mesFaltas) || 0}</div></div>
+        <div class="stat"><small>Sequência</small><div>${Number(p.sequencia) || 0}</div></div>
+        <div class="stat"><small>Total de aulas</small><div>${Number(p.total) || 0}</div></div>
+      </div>
+      ${(p.lista || []).length ? `<div style="max-height:320px; overflow:auto;">${p.lista.map(x => `<div style="display:flex; justify-content:space-between; padding:6px 4px; border-bottom:1px solid #eee;"><span>${esc(dataBR(x.data))} · ${esc(x.turma)}</span><span>${x.presente ? '✅ presente' : x.abonada ? '🟡 abonada' : '❌ falta'}</span></div>`).join('')}</div>` : '<p class="muted">As aulas vão aparecer aqui.</p>'}
+    </div>`;
+
+    if ((d.turmas || []).length) html += `<div class="card"><h2>🗓️ Minhas turmas</h2>${d.turmas.map(t => `<div style="padding:4px 0;"><b>${esc(t.nome)}</b> · ${esc(t.horario)} <span class="muted">${(t.dias || []).map(x => nomesDia[x] || x).join(' / ')}</span></div>`).join('')}</div>`;
+
+    if (d.fin) {
+      const rot = { pago: '✅ Pago', pendente: '🕒 A vencer', atrasado: '⚠️ Atrasado' };
+      const cor = { pago: '#28a745', pendente: '#b8860b', atrasado: '#dc3545' };
+      const aberto = (d.fin.itens || []).filter(i => i.status !== 'pago');
+      html += `<div class="card"><h2>💰 Financeiro</h2>
+        <div class="muted">${esc(d.fin.plano || '')} · ${esc('R$ ' + Number(d.fin.valor || 0).toFixed(2).replace('.', ','))}</div>
+        ${aberto.length ? `<div class="msg ${aberto.some(i => i.status === 'atrasado') ? 'erro' : ''}" style="margin:10px 0; ${aberto.some(i => i.status === 'atrasado') ? '' : 'background:#fff7e0; color:#6b5200;'}">Em aberto: ${aberto.map(i => esc(i.desc) + ' (' + esc('R$ ' + Number(i.valor).toFixed(2).replace('.', ',')) + ', venc. ' + esc(dataBR(i.venc)) + ')').join(' · ')}${d.fin.pix ? `<br>Chave PIX: <b>${esc(d.fin.pix)}</b>` : ''}</div>` : '<div class="msg ok" style="margin:10px 0;">Tudo em dia! 🎉</div>'}
+        ${(d.fin.itens || []).map(i => `<div style="display:flex; justify-content:space-between; gap:8px; padding:6px 4px; border-bottom:1px solid #eee;"><span>${esc(i.desc)}<br><small class="muted">venc. ${esc(dataBR(i.venc))}${i.pago ? ' · pago em ' + esc(dataBR(i.pago)) : ''}</small></span><span style="text-align:right; white-space:nowrap;">${esc('R$ ' + Number(i.valor).toFixed(2).replace('.', ','))}<br><small style="color:${cor[i.status] || '#555'};">${rot[i.status] || ''}</small></span></div>`).join('')}
+      </div>`;
+    }
+
+    if ((d.avisos || []).length) html += `<div class="card"><h2>📌 Avisos</h2><ul style="margin:0; padding-left:20px;">${d.avisos.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
+    html += `<div style="text-align:center;"><button type="button" class="sec" id="pt-atualizar">🔄 Atualizar</button></div>`;
+    $('pt-corpo').innerHTML = html;
+    const quando = d.atualizadoEm ? new Date(d.atualizadoEm) : null;
+    $('pt-rodape').textContent = quando ? `Atualizado em ${quando.toLocaleDateString('pt-BR')} às ${quando.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}. Os dados são atualizados quando a academia abre o sistema.` : '';
+  }
+  // =============== FIM PORTAL DO ALUNO ===============
+
   // ---------- Encerrar período de teste ----------
   function alvosLimpeza() {
     const mes = $('lp-mes').value || mesAtual();
@@ -3803,6 +4164,7 @@
       renderPlanejamento();
       renderRecepcao();
       atualizarAvisoPlano();
+      agendarSyncPortal();
     }, falha));
     unsubs.push(onSnapshot(collection(db, 'planejamento_mes'), snap => {
       planosMes = snap.docs.map(d => ({ id: d.id, ...d.data() }));
