@@ -3897,7 +3897,6 @@
     const dia = MAPA_DIA[new Date().getDay()];
     return (d.turmas || []).filter(t => t.id && (t.dias || []).includes(dia));
   };
-  const minutosDe = hhmm => { const m = /^(\d{1,2}):(\d{2})/.exec(hhmm || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
   function blocoPedidos(d) {
     if (!d.pedidos || (d.status && d.status !== 'ativo')) return '';
     const aulas = aulasDeHoje(d);
@@ -3911,7 +3910,6 @@
   }
   async function carregarPedidos(d) {
     if (!d.pedidos) return;
-    const agora = new Date(), minAgora = agora.getHours() * 60 + agora.getMinutes();
     for (const t of aulasDeHoje(d)) {
       const el = document.getElementById('pd-' + t.id);
       if (!el) continue;
@@ -3921,12 +3919,6 @@
         el.innerHTML = ped.status === 'confirmado' ? '<b style="color:#28a745;">✅ Presença confirmada</b>'
           : ped.status === 'recusado' ? '<span style="color:#dc3545;">Não confirmado — fale com o professor</span>'
           : '<span style="color:#b8860b;">⏳ Pedido enviado, aguardando o professor</span>';
-        continue;
-      }
-      const ini = minutosDe(t.horario);
-      if (ini != null && minAgora < ini - 30) {
-        const h = ini - 30;
-        el.innerHTML = `<span class="muted">disponível a partir das ${String(Math.floor(h / 60)).padStart(2, '0')}:${String(h % 60).padStart(2, '0')}</span>`;
         continue;
       }
       el.innerHTML = `<button type="button" class="sm" data-pedir="${esc(t.id)}">✋ Pedir presença</button>`;
