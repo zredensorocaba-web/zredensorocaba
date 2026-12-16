@@ -353,6 +353,14 @@
         <h2 id="pr-painel-nome" style="margin:6px 0 2px;"></h2>
         <p id="pr-painel-frase" class="muted" style="margin:0; font-size:16px;"></p>
       </div>
+      <div id="aviso-pedidos-travado" class="hidden" style="background:#fff8e1; border-left:4px solid #ffc107; border-radius:6px; padding:10px 12px; margin-bottom:14px;"></div>
+      <div class="card hidden" id="card-pedidos">
+        <h2>📥 Pedidos de presença (portal do aluno)</h2>
+        <p class="muted" style="margin-top:-6px;">Alunos que avisaram pelo portal que treinaram. Confira com a foto do treino e confirme.</p>
+        <div id="pd-lista"></div>
+        <div id="pd-acoes" style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;"></div>
+        <div id="pd-msg"></div>
+      </div>
       <div class="card hidden" id="card-pres-avulsa">
         <h2>✍️ Presença avulsa / retroativa</h2>
         <p class="muted" style="margin-top:-6px;">Para quem treinou fora do dia habitual ou para lançar uma aula que ficou sem chamada. Funciona com aula encerrada ou sem aula aberta.</p>
@@ -716,6 +724,7 @@
         <h2>🔗 Portal do aluno</h2>
         <p class="muted" style="margin-top:-6px;">Cada aluno pode ter um link pessoal para acompanhar faixa, presenças e (se você quiser) o financeiro. Ative um a um pelo botão <b>🔗 Portal</b> na lista de alunos, ou todos de uma vez aqui.</p>
         <label style="font-weight:normal; display:flex; gap:8px; align-items:flex-start;"><input type="checkbox" id="cfg-portal-fin" style="width:auto; margin-top:4px;"> <span>Mostrar o <b>financeiro</b> no portal dos novos links (dá para mudar aluno por aluno depois)</span></label>
+        <label style="font-weight:normal; display:flex; gap:8px; align-items:flex-start; margin-top:8px;"><input type="checkbox" id="cfg-portal-pedidos" style="width:auto; margin-top:4px;" checked> <span>Permitir que o aluno <b>peça presença</b> pelo portal (o professor confirma em Presença &gt; Pedidos)</span></label>
         <p class="muted" id="portal-contagem" style="margin:10px 0;"></p>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button type="button" class="sec" id="portal-todos">✅ Ativar para todos os alunos ativos</button>
@@ -1369,6 +1378,7 @@
     }
     $('cfg-pix').value = config.chavePix || '';
     $('cfg-portal-fin').checked = !!config.portalFinanceiroPadrao;
+    $('cfg-portal-pedidos').checked = config.portalPedidos !== false;
     $('cfg-destaque').checked = !!config.destaqueAula;
     if (!$('lp-mes').value) { $('lp-mes').value = mesAtual(); $('lp-data').value = mesAtual() + '-01'; }
     $('cfg-tela-frase').value = config.telaFrase || '';
@@ -1410,6 +1420,7 @@
         requisitos,
         chavePix: $('cfg-pix').value.trim(),
         portalFinanceiroPadrao: $('cfg-portal-fin').checked,
+        portalPedidos: $('cfg-portal-pedidos').checked,
         destaqueAula: $('cfg-destaque').checked,
         telaFrase: $('cfg-tela-frase').value.trim(),
         telaAvisos: $('cfg-tela-avisos').value.trim(),
@@ -1491,6 +1502,7 @@
   function aplicarChamada() {
     const ok = podeChamada();
     $('card-pres-avulsa').classList.toggle('hidden', !ok);
+    renderPedidos();
     $('btn-liberar-chamada').textContent = ok ? '🔒 Travar chamada manual' : '🔓 Liberar chamada manual (senha)';
     $('pr-liberar-info').textContent = ok ? 'Chamada manual e presença avulsa liberadas.' : 'Com a tela travada, os alunos só registram presença pelo QR code.';
   }
@@ -1562,7 +1574,7 @@
       $('pr-lista').innerHTML = roster.length ? roster.map(a => {
         const p = marcados.get(a.id);
         const origem = p
-          ? (p.origem === 'qr' ? `📱 pelo QR às ${esc(p.horario)}${rotuloLocal(p)}` : p.origem === 'avulsa' ? '📝 avulsa' : '✍️ marcado pelo professor')
+          ? (p.origem === 'qr' ? `📱 pelo QR às ${esc(p.horario)}${rotuloLocal(p)}` : p.origem === 'avulsa' ? '📝 avulsa' : p.origem === 'portal' ? `📲 pelo portal${rotuloLocal(p)}` : '✍️ marcado pelo professor')
           : '';
         return `
         <label class="chamada-linha">
@@ -2840,6 +2852,10 @@
     const falha = err => { estoqueErro = err.code === 'permission-denied' || /permission/i.test(err.message)
       ? 'Sem permissão para ler o estoque. Nas regras do Firestore, libere as coleções "produtos" e "movimentos_estoque" para usuários logados.'
       : 'Erro no estoque: ' + err.message; renderEstoque(); };
+    unsubs.push(onSnapshot(collection(db, 'pedidos_presenca'), snap => {
+      pedidos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      renderPedidos();
+    }, err => console.warn('Pedidos de presença:', err.message)));
     unsubs.push(onSnapshot(collection(db, 'produtos'), snap => {
       produtos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       produtos.sort((a, b) => nomeProduto(a).localeCompare(nomeProduto(b)));
@@ -3117,7 +3133,7 @@
 
   // ---------- Presença por dia ----------
   const linhaCSV = l => l.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';');
-  const comoMarcou = p => p.origem === 'qr' ? 'QR code' : p.origem === 'avulsa' ? 'Presença avulsa' : 'Professor';
+  const comoMarcou = p => p.origem === 'qr' ? 'QR code' : p.origem === 'avulsa' ? 'Presença avulsa' : p.origem === 'portal' ? 'Portal do aluno' : 'Professor';
   const textoLocal = l => l === 'dentro' ? 'Na academia' : l === 'fora' ? 'Longe da academia' : l === 'sem' ? 'Sem localização' : '';
 
   function aulasDoDia(dia) {
@@ -3204,7 +3220,7 @@
     $('rd-corpo').innerHTML = html;
   }
 
-  async function gravarPresencaAvulsa(alunoId, data, turmaId) {
+  async function gravarPresencaAvulsa(alunoId, data, turmaId, origem = 'avulsa', extra = {}) {
     const t = turmas.find(x => x.id === turmaId);
     const turmaNome = t ? t.nome : 'Treino avulso';
     let sid = (sessaoAtiva && sessaoAtiva.data === data && sessaoAtiva.turmaId === turmaId) ? sessaoAtiva.id : '';
@@ -3213,7 +3229,7 @@
       sid = `avulsa_${data}_${turmaId}`;
       await setDoc(doc(db, 'sessoes', sid), { turmaId, turmaNome, horario: t ? (t.horario || '') : '', data, ativa: false, avulsa: true, roster: [], criadaEm: new Date().toISOString() }, { merge: true });
     }
-    await setDoc(doc(db, 'presencas', `${sid}_${alunoId}`), { alunoId, sessaoId: sid, turmaId, turmaNome, horario: '', data, presente: true, origem: 'avulsa', lancadaEm: new Date().toISOString() });
+    await setDoc(doc(db, 'presencas', `${sid}_${alunoId}`), { alunoId, sessaoId: sid, turmaId, turmaNome, horario: '', data, presente: true, origem, ...extra, lancadaEm: new Date().toISOString() });
   }
 
   $('rd-data').addEventListener('change', renderRelDia);
@@ -3607,7 +3623,10 @@
         lista: aulas.filter(x => x.data >= addDias(h, -60)).reverse().slice(0, 40)
           .map(x => ({ data: x.data, turma: x.turmaNome || '', presente: !!x.presente, abonada: !!x.abonada }))
       },
-      turmas: turmasAluno.map(t => ({ nome: t.nome, horario: t.horario || '', dias: t.dias || [] })),
+      turmas: turmasAluno.map(t => ({ id: t.id, nome: t.nome, horario: t.horario || '', dias: t.dias || [] })),
+      pedidos: config.portalPedidos !== false,
+      geo: (config.geoAtivo && Number.isFinite(config.geoLat) && Number.isFinite(config.geoLng)) ? { lat: config.geoLat, lng: config.geoLng, raio: config.geoRaio || 150 } : null,
+      hojeData: h,
       hoje: turmasAluno.filter(t => (t.dias || []).includes(hojeCod)).map(t => {
         const pl = planoDe(h, t.id);
         return { turma: t.nome, horario: t.horario || '', tema: pl && pl.tema ? pl.tema : '' };
@@ -3827,7 +3846,7 @@
     let html = '';
     if (d.status && d.status !== 'ativo') html += `<div class="msg erro">Matrícula ${esc(d.status)}. Fale com a academia para retomar.</div>`;
 
-    if ((d.hoje || []).length) html += `<div class="card"><h2>📅 Hoje</h2>${d.hoje.map(h => `<div style="padding:8px 10px; background:#f5f6ff; border-left:4px solid #667eea; border-radius:6px; margin-bottom:6px;"><b>${esc(h.horario)} · ${esc(h.turma)}</b>${h.tema ? `<br>📌 ${esc(h.tema)}` : ''}</div>`).join('')}</div>`;
+    if ((d.hoje || []).length && d.hojeData === hoje()) html += `<div class="card"><h2>📅 Hoje</h2>${d.hoje.map(h => `<div style="padding:8px 10px; background:#f5f6ff; border-left:4px solid #667eea; border-radius:6px; margin-bottom:6px;"><b>${esc(h.horario)} · ${esc(h.turma)}</b>${h.tema ? `<br>📌 ${esc(h.tema)}` : ''}</div>`).join('')}</div>`;
 
     html += `<div class="card"><h2>🥋 Minha faixa</h2>
       <div style="font-size:20px; font-weight:700;">${bolinha(f.chave)}${esc(f.nome || '')}</div>
@@ -3850,6 +3869,8 @@
 
     if ((d.turmas || []).length) html += `<div class="card"><h2>🗓️ Minhas turmas</h2>${d.turmas.map(t => `<div style="padding:4px 0;"><b>${esc(t.nome)}</b> · ${esc(t.horario)} <span class="muted">${(t.dias || []).map(x => nomesDia[x] || x).join(' / ')}</span></div>`).join('')}</div>`;
 
+    html += blocoPedidos(d);
+
     if (d.fin) {
       const rot = { pago: '✅ Pago', pendente: '🕒 A vencer', atrasado: '⚠️ Atrasado' };
       const cor = { pago: '#28a745', pendente: '#b8860b', atrasado: '#dc3545' };
@@ -3864,9 +3885,116 @@
     if ((d.avisos || []).length) html += `<div class="card"><h2>📌 Avisos</h2><ul style="margin:0; padding-left:20px;">${d.avisos.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
     html += `<div style="text-align:center;"><button type="button" class="sec" id="pt-atualizar">🔄 Atualizar</button></div>`;
     $('pt-corpo').innerHTML = html;
+    carregarPedidos(d);
     const quando = d.atualizadoEm ? new Date(d.atualizadoEm) : null;
     $('pt-rodape').textContent = quando ? `Atualizado em ${quando.toLocaleDateString('pt-BR')} às ${quando.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}. Os dados são atualizados quando a academia abre o sistema.` : '';
   }
+
+  // ----- Pedido de presença pelo portal (página do aluno) -----
+  const codigoDaPagina = () => new URLSearchParams(location.search).get('p') || '';
+  const idPedido = (data, turmaId) => `${data}_${turmaId}_${codigoDaPagina()}`;
+  const aulasDeHoje = d => {
+    const dia = MAPA_DIA[new Date().getDay()];
+    return (d.turmas || []).filter(t => t.id && (t.dias || []).includes(dia));
+  };
+  const minutosDe = hhmm => { const m = /^(\d{1,2}):(\d{2})/.exec(hhmm || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+  function blocoPedidos(d) {
+    if (!d.pedidos || (d.status && d.status !== 'ativo')) return '';
+    const aulas = aulasDeHoje(d);
+    if (!aulas.length) return '';
+    return `<div class="card"><h2>✋ Estive na aula</h2>
+      <p class="muted" style="margin-top:-6px;">Se treinou hoje e não marcou pelo QR, avise aqui. O professor confirma.</p>
+      ${aulas.map(t => `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid #eee;">
+        <span><b>${esc(t.nome)}</b>${t.horario ? ' · ' + esc(t.horario) : ''}</span>
+        <span id="pd-${esc(t.id)}"><span class="muted">...</span></span></div>`).join('')}
+      <div id="pd-aviso"></div></div>`;
+  }
+  async function carregarPedidos(d) {
+    if (!d.pedidos) return;
+    const agora = new Date(), minAgora = agora.getHours() * 60 + agora.getMinutes();
+    for (const t of aulasDeHoje(d)) {
+      const el = document.getElementById('pd-' + t.id);
+      if (!el) continue;
+      let ped = null;
+      try { const sn = await getDoc(doc(db, 'pedidos_presenca', idPedido(hoje(), t.id))); if (sn.exists()) ped = sn.data(); } catch (err) { /* sem permissão: mostra o botão mesmo assim */ }
+      if (ped) {
+        el.innerHTML = ped.status === 'confirmado' ? '<b style="color:#28a745;">✅ Presença confirmada</b>'
+          : ped.status === 'recusado' ? '<span style="color:#dc3545;">Não confirmado — fale com o professor</span>'
+          : '<span style="color:#b8860b;">⏳ Pedido enviado, aguardando o professor</span>';
+        continue;
+      }
+      const ini = minutosDe(t.horario);
+      if (ini != null && minAgora < ini - 30) {
+        const h = ini - 30;
+        el.innerHTML = `<span class="muted">disponível a partir das ${String(Math.floor(h / 60)).padStart(2, '0')}:${String(h % 60).padStart(2, '0')}</span>`;
+        continue;
+      }
+      el.innerHTML = `<button type="button" class="sm" data-pedir="${esc(t.id)}">✋ Pedir presença</button>`;
+      el.querySelector('button').addEventListener('click', async ev => {
+        const b = ev.currentTarget; b.disabled = true; b.textContent = 'Enviando...';
+        const local = d.geo ? await conferirLocal(d.geo) : 'sem';
+        try {
+          await setDoc(doc(db, 'pedidos_presenca', idPedido(hoje(), t.id)), {
+            codigo: codigoDaPagina(), data: hoje(), turmaId: t.id, turmaNome: t.nome, horario: t.horario || '',
+            local, status: 'pendente', criadoEm: new Date().toISOString()
+          });
+          el.innerHTML = '<span style="color:#b8860b;">⏳ Pedido enviado, aguardando o professor</span>';
+        } catch (err) {
+          b.disabled = false; b.textContent = '✋ Pedir presença';
+          $('pd-aviso').innerHTML = '<div class="msg erro">Não foi possível enviar agora. Tente de novo ou avise o professor.</div>';
+        }
+      });
+    }
+  }
+
+  // ----- Pedidos de presença (lado do professor) -----
+  let pedidos = [];
+  const pedidoAluno = ped => alunos.find(a => a.portalCodigo && a.portalCodigo === ped.codigo);
+  function renderPedidos() {
+    if (!$('pd-lista')) return;
+    const pend = pedidos.filter(x => x.status === 'pendente').sort((x, y) => (x.data + (x.horario || '')).localeCompare(y.data + (y.horario || '')));
+    const liberado = podeChamada();
+    $('card-pedidos').classList.toggle('hidden', !liberado || !pend.length);
+    const av = $('aviso-pedidos-travado');
+    av.classList.toggle('hidden', liberado || !pend.length);
+    av.innerHTML = pend.length ? `📥 <b>${pend.length}</b> pedido(s) de presença pelo portal. Libere a chamada manual (senha) para confirmar.` : '';
+    if (!liberado || !pend.length) return;
+    $('pd-lista').innerHTML = pend.map(x => {
+      const a = pedidoAluno(x);
+      const loc = x.local === 'dentro' ? '<span style="color:#28a745;">📍 na academia</span>' : x.local === 'fora' ? '<span style="color:#c0392b;">⚠️ longe da academia</span>' : '<span class="muted">📍 sem localização</span>';
+      return `<div class="chamada-linha"><span style="flex:1;"><b>${a ? esc(a.nome) : '<i>link desativado</i>'}</b><br><small class="muted">${esc(x.turmaNome || '')} · ${esc(dataBR(x.data))}${x.horario ? ' · ' + esc(x.horario) : ''} · ${loc}</small></span>
+        ${a ? `<button class="sm" data-pd-ok="${esc(x.id)}">✅ Confirmar</button>` : ''}
+        <button class="sm del" data-pd-no="${esc(x.id)}">${a ? '✖ Recusar' : '🗑️ Descartar'}</button></div>`;
+    }).join('');
+    const dentro = pend.filter(x => x.local === 'dentro' && pedidoAluno(x));
+    $('pd-acoes').innerHTML = `${dentro.length ? `<button class="sm" id="pd-ok-dentro">✅ Confirmar os que estão na academia (${dentro.length})</button>` : ''}<button class="sm sec" id="pd-ok-todos">✅ Confirmar todos (${pend.filter(pedidoAluno).length})</button>`;
+  }
+  async function confirmarPedido(x) {
+    const a = pedidoAluno(x);
+    if (!a) return false;
+    const sid = (sessaoAtiva && sessaoAtiva.data === x.data && sessaoAtiva.turmaId === x.turmaId) ? sessaoAtiva.id
+      : (sessoesRecentes.find(s => s.data === x.data && s.turmaId === x.turmaId) || {}).id;
+    const ja = sid && presencas.find(p => p.id === `${sid}_${a.id}` && p.presente);
+    if (!ja) await gravarPresencaAvulsa(a.id, x.data, x.turmaId, 'portal', { local: ['dentro', 'fora', 'sem'].includes(x.local) ? x.local : 'sem' });
+    await setDoc(doc(db, 'pedidos_presenca', x.id), { status: 'confirmado', resolvidoEm: new Date().toISOString() }, { merge: true });
+    return true;
+  }
+  $('card-pedidos').addEventListener('click', async e => {
+    const ok = e.target.closest('[data-pd-ok]'), no = e.target.closest('[data-pd-no]');
+    try {
+      if (ok) { await confirmarPedido(pedidos.find(x => x.id === ok.dataset.pdOk)); }
+      else if (no) {
+        const x = pedidos.find(y => y.id === no.dataset.pdNo);
+        if (!pedidoAluno(x)) await deleteDoc(doc(db, 'pedidos_presenca', x.id));
+        else if (confirm('Recusar este pedido? O aluno verá que não foi confirmado.')) await setDoc(doc(db, 'pedidos_presenca', x.id), { status: 'recusado', resolvidoEm: new Date().toISOString() }, { merge: true });
+      } else if (e.target.id === 'pd-ok-dentro' || e.target.id === 'pd-ok-todos') {
+        const alvo = pedidos.filter(x => x.status === 'pendente' && pedidoAluno(x) && (e.target.id === 'pd-ok-todos' || x.local === 'dentro'));
+        if (!confirm(`Confirmar ${alvo.length} presença(s)?`)) return;
+        for (const x of alvo) await confirmarPedido(x);
+        msg('pd-msg', `${alvo.length} presença(s) confirmada(s).`, 'ok');
+      }
+    } catch (err) { msg('pd-msg', 'Erro: ' + (err.message || err)); }
+  });
   // =============== FIM PORTAL DO ALUNO ===============
 
   // ---------- Encerrar período de teste ----------
@@ -4961,7 +5089,7 @@
   function linhasIndividual(a, aulas) {
     return [['Data', 'Dia', 'Turma', 'Horário', 'Situação', 'Como marcou', 'Localização']].concat(aulas.map(x => [
       dataBR(x.data), NOMES_DIA_LONGO[parseISO(x.data).getDay()], x.turmaNome || '', x.horario || '',
-      x.presente ? 'Presente' : (x.abonada ? 'Falta abonada' : 'Faltou'), x.presente ? (x.origem === 'qr' ? 'QR code' : x.origem === 'avulsa' ? 'Presença avulsa' : 'Professor') : '',
+      x.presente ? 'Presente' : (x.abonada ? 'Falta abonada' : 'Faltou'), x.presente ? (x.origem === 'qr' ? 'QR code' : x.origem === 'avulsa' ? 'Presença avulsa' : x.origem === 'portal' ? 'Portal do aluno' : 'Professor') : '',
       x.presente ? (x.local === 'dentro' ? 'Na academia' : x.local === 'fora' ? 'Longe da academia' : x.local === 'sem' ? 'Sem localização' : '') : ''
     ]));
   }
@@ -5029,7 +5157,7 @@
       <td>${dataBR(x.data)} <span class="muted">${NOMES_DIA_LONGO[parseISO(x.data).getDay()].slice(0, 3)}</span></td>
       <td>${esc(x.turmaNome || '-')}</td><td>${esc(x.horario || '-')}</td>
       <td>${x.presente ? '<b style="color:#155724;">✔ Presente</b>' : x.abonada ? '<b style="color:#666;">➖ Falta abonada</b>' : '<b style="color:#721c24;">✖ Faltou</b>'}${ids.length > 1 ? ` <span class="muted">(${ids.length} registros)</span>` : ''}${x.presente && presPorDia[x.data] > 1 ? '<br><small style="color:#856404;">⚠️ mais de uma aula neste dia</small>' : ''}</td>
-      <td>${x.presente ? (x.origem === 'qr' ? `📱 QR${x.hora ? ' às ' + esc(x.hora) : ''}${x.local === 'fora' ? '<br><small style="color:#c0392b;">⚠️ longe da academia</small>' : x.local === 'sem' ? '<br><small class="muted">📍 sem localização</small>' : x.local === 'dentro' ? '<br><small class="muted">📍 na academia</small>' : ''}` : x.origem === 'avulsa' ? '📝 avulsa' : '✍️ professor') : ''}</td>
+      <td>${x.presente ? (x.origem === 'qr' ? `📱 QR${x.hora ? ' às ' + esc(x.hora) : ''}${x.local === 'fora' ? '<br><small style="color:#c0392b;">⚠️ longe da academia</small>' : x.local === 'sem' ? '<br><small class="muted">📍 sem localização</small>' : x.local === 'dentro' ? '<br><small class="muted">📍 na academia</small>' : ''}` : x.origem === 'avulsa' ? '📝 avulsa' : x.origem === 'portal' ? '📲 portal' : '✍️ professor') : ''}</td>
       <td style="white-space:nowrap;">${x.presente && ids.length ? `<button class="sm del" data-ri-del="1" ${attrs}>🗑️ Excluir</button>${ids.length > 1 ? `<button class="sm" data-ri-dedup="1" ${attrs}>🧹 Manter 1</button>` : ''}${presPorDia[x.data] > 1 ? `<button class="sm" data-ri-dia="1" ${attrs} title="Mantém só esta aula no dia e remove as outras presenças do mesmo dia">🧹 Manter só esta</button>` : ''}` : (x.abonada ? `<button class="sm sec" data-ri-desabonar="1" ${attrs}>↩️ Desfazer abono</button>` : (!x.presente && x.sids && x.sids.length ? `<button class="sm sec" data-ri-abonar="1" ${attrs}>🚫 Abonar falta</button>` : ''))}</td></tr>`;
     }).join('')
       : '<tr><td colspan="6" class="muted">Nenhuma aula registrada neste mês para este aluno.</td></tr>';
