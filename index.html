@@ -131,6 +131,7 @@
       <button class="tab" data-tab="presenca">✓ Presença</button>
       <button class="tab" data-tab="planejamento">📋 Planejamento</button>
       <button class="tab" data-tab="financeiro">💰 Financeiro</button>
+      <button class="tab" data-tab="contratos">📄 Contratos</button>
       <button class="tab" data-tab="estoque">📦 Estoque</button>
       <button class="tab" data-tab="relatorios">📈 Relatórios</button>
       <button class="tab" data-tab="turmas">⏰ Turmas</button>
@@ -625,6 +626,24 @@
       </div>
     </div>
 
+    <div id="tab-contratos" class="hidden">
+      <div class="card">
+        <h2>📄 Contratos dos alunos</h2>
+        <p class="muted" style="margin-top:-6px;">O contrato é montado com os dados de cada aluno (plano, valor, vencimento). Ao disponibilizar, ele aparece no portal do aluno, que lê e assina. Dados da academia e texto do contrato ficam em Configurações.</p>
+        <div class="stats" id="ct-resumo"></div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:12px 0;">
+          <select id="ct-filtro" style="width:auto;"><option value="">Todos</option><option value="sem">Sem contrato</option><option value="pendente">Aguardando assinatura</option><option value="assinado">Assinados</option></select>
+          <input type="text" id="ct-busca" placeholder="Buscar aluno" style="max-width:220px;">
+          <button type="button" class="sm" id="ct-gerar-todos">📤 Disponibilizar para todos os ativos sem contrato</button>
+          <button type="button" class="sm sec" id="ct-modelo">👁️ Ver modelo</button>
+        </div>
+        <div style="overflow-x:auto;"><table>
+          <thead><tr><th>Aluno</th><th>Portal</th><th>Contrato</th><th></th></tr></thead>
+          <tbody id="ct-tabela"></tbody></table></div>
+        <div id="ct-msg"></div>
+      </div>
+    </div>
+
     <!-- CONFIGURAÇÕES -->
     <div id="tab-config" class="hidden">
       <div class="card">
@@ -718,6 +737,29 @@
         </div>
         <div style="margin-top:18px;"><button id="btn-salvar-config">💾 Salvar configurações</button> <button id="btn-backup" class="sec" style="margin-left:8px;">📦 Baixar backup (JSON)</button></div>
         <div id="cfg-msg"></div>
+      </div>
+
+      <div class="card" id="card-contrato">
+        <h2>📄 Contrato</h2>
+        <p class="muted" style="margin-top:-6px;">Dados que entram no contrato de todos os alunos. O texto abaixo é um <b>modelo sugerido</b>: peça a um advogado para revisar antes de usar.</p>
+        <div class="row">
+          <div><label>Razão social / nome do titular</label><input type="text" id="ct-razao" placeholder="Ex.: Fulano de Tal ME"></div>
+          <div><label>CNPJ ou CPF</label><input type="text" id="ct-cnpj"></div>
+        </div>
+        <div class="row">
+          <div><label>Endereço da academia</label><input type="text" id="ct-end" placeholder="Rua, número, bairro"></div>
+          <div><label>Cidade/UF (cidade do foro)</label><input type="text" id="ct-cidade" placeholder="Ex.: Campinas/SP"></div>
+        </div>
+        <div class="row">
+          <div><label>Representante que assina</label><input type="text" id="ct-rep"></div>
+          <div><label>Multa por atraso (%)</label><input type="number" id="ct-multa" min="0" max="2" step="0.1"></div>
+          <div><label>Juros ao mês (%)</label><input type="number" id="ct-juros" min="0" max="1" step="0.1"></div>
+          <div><label>Aviso p/ cancelar (dias)</label><input type="number" id="ct-aviso" min="0" max="90"></div>
+        </div>
+        <label style="font-weight:normal; display:flex; gap:8px; align-items:flex-start;"><input type="checkbox" id="ct-imagem" style="width:auto; margin-top:4px;" checked> <span>Incluir cláusula de autorização de uso de imagem (fotos do treino)</span></label>
+        <label style="margin-top:10px;">Texto do contrato <button type="button" class="sm sec" id="ct-restaurar" style="margin-left:8px;">↩️ Restaurar modelo padrão</button></label>
+        <textarea id="ct-texto" rows="14" style="font-size:13px; font-family:inherit;"></textarea>
+        <p class="muted" style="font-size:12px;">Variáveis: {{aluno}} {{responsavel}} {{parentesco}} {{academia}} {{razaoSocial}} {{cnpj}} {{enderecoAcademia}} {{representante}} {{plano}} {{turmas}} {{valor}} {{valorExtenso}} {{vencimento}} {{multa}} {{juros}} {{avisoCancelamento}} {{pix}} {{dataInicio}} {{cidade}} {{data}}. Linhas começando com [MENOR], [ADULTO] ou [IMAGEM] só entram nesses casos. Salve em <b>💾 Salvar configurações</b>. Alterar o texto não muda contratos já assinados: use <b>🔄 Atualizar</b> na aba Contratos.</p>
       </div>
 
       <div class="card" id="card-portal">
@@ -918,6 +960,14 @@
   </div>
 </div>
 
+<div id="modal-contrato" class="modal">
+  <div class="modal-box" style="max-width:760px;">
+    <h3 id="mc-titulo">Contrato</h3>
+    <div id="mc-corpo" style="max-height:60vh; overflow:auto; white-space:pre-wrap; font-size:14px; line-height:1.5; border:1px solid #e0e0e0; border-radius:8px; padding:12px; background:#fafafa;"></div>
+    <div class="acoes"><button type="button" id="mc-imprimir">🖨️ Imprimir / PDF</button><button type="button" class="sec" data-fechar="modal-contrato">Fechar</button></div>
+  </div>
+</div>
+
 <div id="modal-portal" class="modal">
   <div class="modal-box">
     <h3>🔗 Portal do aluno</h3>
@@ -1096,7 +1146,7 @@
     btn.addEventListener('click', () => {
       document.querySelectorAll('.tab').forEach(b => b.classList.remove('ativa'));
       btn.classList.add('ativa');
-      ['recepcao','dashboard','alunos','faixas','regras','presenca','planejamento','financeiro','estoque','relatorios','turmas','config'].forEach(t => {
+      ['recepcao','dashboard','alunos','faixas','regras','presenca','planejamento','financeiro','contratos','estoque','relatorios','turmas','config'].forEach(t => {
         $('tab-' + t).classList.toggle('hidden', t !== btn.dataset.tab);
       });
       if (btn.dataset.tab === 'planejamento') renderPlanejamento(true);
@@ -1378,6 +1428,11 @@
     }
     $('cfg-pix').value = config.chavePix || '';
     $('cfg-portal-fin').checked = !!config.portalFinanceiroPadrao;
+    { const c = config.contrato || {};
+      $('ct-razao').value = c.razaoSocial || ''; $('ct-cnpj').value = c.cnpj || ''; $('ct-end').value = c.endereco || '';
+      $('ct-cidade').value = c.cidade || ''; $('ct-rep').value = c.representante || '';
+      $('ct-multa').value = c.multa ?? 2; $('ct-juros').value = c.juros ?? 1; $('ct-aviso').value = c.aviso ?? 30;
+      $('ct-imagem').checked = c.usoImagem !== false; $('ct-texto').value = (c.texto && c.texto.trim()) || CONTRATO_PADRAO; }
     $('cfg-portal-pedidos').checked = config.portalPedidos !== false;
     $('cfg-destaque').checked = !!config.destaqueAula;
     if (!$('lp-mes').value) { $('lp-mes').value = mesAtual(); $('lp-data').value = mesAtual() + '-01'; }
@@ -1421,6 +1476,13 @@
         chavePix: $('cfg-pix').value.trim(),
         portalFinanceiroPadrao: $('cfg-portal-fin').checked,
         portalPedidos: $('cfg-portal-pedidos').checked,
+        contrato: {
+          razaoSocial: $('ct-razao').value.trim(), cnpj: $('ct-cnpj').value.trim(), endereco: $('ct-end').value.trim(),
+          cidade: $('ct-cidade').value.trim(), representante: $('ct-rep').value.trim(),
+          multa: Math.min(2, Math.max(0, Number($('ct-multa').value) || 0)), juros: Math.min(1, Math.max(0, Number($('ct-juros').value) || 0)),
+          aviso: Math.max(0, Number($('ct-aviso').value) || 0), usoImagem: $('ct-imagem').checked,
+          texto: $('ct-texto').value.trim() === CONTRATO_PADRAO.trim() ? '' : $('ct-texto').value.trim()
+        },
         destaqueAula: $('cfg-destaque').checked,
         telaFrase: $('cfg-tela-frase').value.trim(),
         telaAvisos: $('cfg-tela-avisos').value.trim(),
@@ -1920,6 +1982,7 @@
   function sincronizarFinanceiro() {
     if (alunosCarregados && configCarregada && pagamentosCarregados) gerarCobrancasDoMes();
     agendarSyncPortal();
+    renderContratos();
     renderFinanceiro();
     renderVisaoGeral();
     renderDashboardGraficos();
@@ -2852,6 +2915,14 @@
     const falha = err => { estoqueErro = err.code === 'permission-denied' || /permission/i.test(err.message)
       ? 'Sem permissão para ler o estoque. Nas regras do Firestore, libere as coleções "produtos" e "movimentos_estoque" para usuários logados.'
       : 'Erro no estoque: ' + err.message; renderEstoque(); };
+    unsubs.push(onSnapshot(collection(db, 'contratos'), snap => {
+      contratos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      renderContratos(); agendarSyncPortal();
+    }, err => console.warn('Contratos:', err.message)));
+    unsubs.push(onSnapshot(collection(db, 'aceites_contrato'), snap => {
+      aceites = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      processarAceites();
+    }, err => console.warn('Aceites de contrato:', err.message)));
     unsubs.push(onSnapshot(collection(db, 'pedidos_presenca'), snap => {
       pedidos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       renderPedidos();
@@ -3632,6 +3703,7 @@
         return { turma: t.nome, horario: t.horario || '', tema: pl && pl.tema ? pl.tema : '' };
       }),
       avisos: avisosFixos(),
+      contrato: (() => { const ct = contratos.find(x => x.alunoId === a.id); return ct ? { status: ct.status, texto: ct.texto, hash: ct.hash, menor: !!ct.menor, signatario: ct.signatario || '', assinadoEm: ct.assinadoEm || '', assinadoPor: (ct.assinadoPor && ct.assinadoPor.nome) || '' } : null; })(),
       fin: null
     };
     if (mostrarFin) {
@@ -3870,6 +3942,7 @@
     if ((d.turmas || []).length) html += `<div class="card"><h2>🗓️ Minhas turmas</h2>${d.turmas.map(t => `<div style="padding:4px 0;"><b>${esc(t.nome)}</b> · ${esc(t.horario)} <span class="muted">${(t.dias || []).map(x => nomesDia[x] || x).join(' / ')}</span></div>`).join('')}</div>`;
 
     html += blocoPedidos(d);
+    html += blocoContrato(d);
 
     if (d.fin) {
       const rot = { pago: '✅ Pago', pendente: '🕒 A vencer', atrasado: '⚠️ Atrasado' };
@@ -3886,6 +3959,7 @@
     html += `<div style="text-align:center;"><button type="button" class="sec" id="pt-atualizar">🔄 Atualizar</button></div>`;
     $('pt-corpo').innerHTML = html;
     carregarPedidos(d);
+    ligarContrato(d);
     const quando = d.atualizadoEm ? new Date(d.atualizadoEm) : null;
     $('pt-rodape').textContent = quando ? `Atualizado em ${quando.toLocaleDateString('pt-BR')} às ${quando.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}. Os dados são atualizados quando a academia abre o sistema.` : '';
   }
@@ -3988,6 +4062,299 @@
     } catch (err) { msg('pd-msg', 'Erro: ' + (err.message || err)); }
   });
   // =============== FIM PORTAL DO ALUNO ===============
+
+  // ================= CONTRATO =================
+  let contratos = [], aceites = [];
+  const CONTRATO_PADRAO = [
+    'CONTRATO DE PRESTAÇÃO DE SERVIÇOS DE ENSINO E PRÁTICA DE JIU-JITSU',
+    '',
+    'CONTRATADA: {{razaoSocial}} ({{academia}}), inscrita sob o nº {{cnpj}}, com sede em {{enderecoAcademia}}, neste ato representada por {{representante}}.',
+    '[ADULTO]CONTRATANTE: {{aluno}}, doravante denominado(a) ALUNO(A), que assina este contrato em nome próprio.',
+    '[MENOR]CONTRATANTE: {{responsavel}} ({{parentesco}}), responsável legal do(a) ALUNO(A) menor de idade {{aluno}}, que assina este contrato em nome do(a) menor.',
+    '',
+    'As partes acima identificadas têm entre si justo e contratado o que segue.',
+    '',
+    'CLÁUSULA 1ª – DO OBJETO',
+    'A CONTRATADA prestará ao(à) ALUNO(A) aulas de jiu-jitsu nas turmas: {{turmas}}, conforme o plano "{{plano}}", nos dias e horários divulgados pela academia.',
+    '',
+    'CLÁUSULA 2ª – DO VALOR E DO PAGAMENTO',
+    '2.1. Pelos serviços, o(a) CONTRATANTE pagará mensalidade de {{valor}} ({{valorExtenso}}), com vencimento todo dia {{vencimento}} de cada mês.',
+    '2.2. O pagamento será feito por PIX (chave: {{pix}}) ou por outro meio informado pela CONTRATADA.',
+    '2.3. A mensalidade corresponde à disponibilização das aulas e não é reduzida por faltas, feriados ou recessos previstos pela academia.',
+    '',
+    'CLÁUSULA 3ª – DO ATRASO',
+    '3.1. O atraso no pagamento sujeita o(a) CONTRATANTE a multa de {{multa}}% sobre o valor em atraso e juros de mora de {{juros}}% ao mês, calculados proporcionalmente aos dias de atraso.',
+    '3.2. Persistindo o atraso por mais de 30 (trinta) dias, a CONTRATADA poderá suspender o acesso às aulas até a regularização, sem prejuízo da cobrança dos valores devidos.',
+    '',
+    'CLÁUSULA 4ª – DO REAJUSTE',
+    'O valor da mensalidade poderá ser reajustado uma vez por ano, mediante aviso prévio de 30 (trinta) dias, ou a qualquer tempo por acordo entre as partes.',
+    '',
+    'CLÁUSULA 5ª – DA VIGÊNCIA',
+    'Este contrato vigora por prazo indeterminado, com início em {{dataInicio}}.',
+    '',
+    'CLÁUSULA 6ª – DO TRANCAMENTO',
+    'O(A) CONTRATANTE poderá solicitar o trancamento temporário da matrícula, avisando a CONTRATADA antes do vencimento da próxima mensalidade. Durante o trancamento não há cobrança de mensalidade, e o retorno fica sujeito à disponibilidade de vaga na turma.',
+    '',
+    'CLÁUSULA 7ª – DO CANCELAMENTO',
+    '7.1. O(A) CONTRATANTE poderá cancelar o contrato a qualquer momento, avisando a CONTRATADA com antecedência mínima de {{avisoCancelamento}} dias, por escrito (inclusive mensagem de WhatsApp), sem multa rescisória.',
+    '7.2. As mensalidades vencidas até a data do cancelamento permanecem devidas.',
+    '7.3. A CONTRATADA poderá rescindir o contrato em caso de descumprimento das regras da academia, de conduta que ponha em risco a segurança de terceiros ou de inadimplência prolongada.',
+    '',
+    'CLÁUSULA 8ª – DA SAÚDE',
+    '[ADULTO]8.1. O(A) ALUNO(A) declara estar apto(a) à prática de atividade física, comprometendo-se a informar a CONTRATADA sobre lesões, doenças ou restrições, e a apresentar atestado médico quando solicitado.',
+    '[MENOR]8.1. O(A) CONTRATANTE declara que o(a) ALUNO(A) menor está apto(a) à prática de atividade física, comprometendo-se a informar a CONTRATADA sobre lesões, doenças, alergias ou restrições, e a apresentar atestado médico quando solicitado.',
+    '8.2. A CONTRATADA poderá impedir a participação em aula quando houver risco à saúde do(a) ALUNO(A) ou de terceiros.',
+    '',
+    'CLÁUSULA 9ª – DOS RISCOS DA MODALIDADE',
+    'O jiu-jitsu é um esporte de contato, com riscos inerentes de lesões. O(A) ALUNO(A) declara ter ciência desses riscos e compromete-se a seguir as orientações dos professores. A CONTRATADA responde nos termos da lei, mantendo ambiente adequado e instrução qualificada, e não se responsabiliza por lesões decorrentes dos riscos normais da prática quando observadas as regras de segurança.',
+    '',
+    'CLÁUSULA 10ª – DAS REGRAS DE CONVIVÊNCIA',
+    'São deveres do(a) ALUNO(A): manter higiene pessoal e kimono limpo; manter unhas curtas e não usar joias ou objetos que ofereçam risco; tratar colegas e professores com respeito; não aplicar técnicas fora da orientação do professor; respeitar a decisão do professor sobre graduações e sobre a divisão dos treinos.',
+    '',
+    'CLÁUSULA 11ª – DOS PERTENCES',
+    'A CONTRATADA não se responsabiliza por objetos pessoais deixados nas dependências da academia.',
+    '',
+    '[IMAGEM]CLÁUSULA 12ª – DO USO DE IMAGEM',
+    '[IMAGEM]O(A) CONTRATANTE autoriza, de forma gratuita, o uso de fotos e vídeos dos treinos e eventos em que o(a) ALUNO(A) apareça, para divulgação da academia em redes sociais e materiais institucionais. A autorização pode ser revogada a qualquer momento por aviso à CONTRATADA.',
+    '',
+    'CLÁUSULA 13ª – DA PROTEÇÃO DE DADOS (LGPD)',
+    'A CONTRATADA tratará os dados pessoais do(a) ALUNO(A) e do(a) CONTRATANTE (como nome, telefone, presença e pagamentos) apenas para gestão das aulas, cobranças e comunicação, sem compartilhá-los com terceiros, salvo obrigação legal. O titular pode solicitar acesso, correção ou exclusão de seus dados à CONTRATADA.',
+    '',
+    'CLÁUSULA 14ª – DA ASSINATURA ELETRÔNICA',
+    'As partes reconhecem a validade da assinatura eletrônica deste contrato (Lei nº 14.063/2020 e MP nº 2.200-2/2001), registrada com nome, CPF, data, hora e identificador do documento (hash), e aceitam que ela produz os mesmos efeitos da assinatura em papel.',
+    '',
+    'CLÁUSULA 15ª – DO FORO',
+    'Fica eleito o foro da comarca de {{cidade}} para dirimir dúvidas deste contrato, ressalvado o direito do consumidor de propor ação em seu domicílio.',
+    '',
+    '{{cidade}}, {{data}}.'
+  ].join('\n');
+
+  const EXT_U = ['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze', 'treze', 'quatorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove'];
+  const EXT_D = ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa'];
+  const EXT_C = ['', 'cento', 'duzentos', 'trezentos', 'quatrocentos', 'quinhentos', 'seiscentos', 'setecentos', 'oitocentos', 'novecentos'];
+  function extAte999(n) {
+    if (n === 100) return 'cem';
+    const c = Math.floor(n / 100), r = n % 100, p = [];
+    if (c) p.push(EXT_C[c]);
+    if (r) p.push(r < 20 ? EXT_U[r] : EXT_D[Math.floor(r / 10)] + (r % 10 ? ' e ' + EXT_U[r % 10] : ''));
+    return p.join(' e ');
+  }
+  function extInt(n) {
+    if (n === 0) return 'zero';
+    const mil = Math.floor(n / 1000), resto = n % 1000;
+    let t = mil ? (mil === 1 ? 'mil' : extAte999(mil) + ' mil') : '';
+    if (resto) t += (t ? (resto < 100 || resto % 100 === 0 ? ' e ' : ' ') : '') + extAte999(resto);
+    return t;
+  }
+  function extensoReais(v) {
+    const r = Math.floor(v + 1e-9), c = Math.round((v - r) * 100);
+    const pr = r ? extInt(r) + (r === 1 ? ' real' : ' reais') : '', pc = c ? extInt(c) + (c === 1 ? ' centavo' : ' centavos') : '';
+    return [pr, pc].filter(Boolean).join(' e ') || 'zero reais';
+  }
+  const dataExtensa = iso => { const [y, m, d] = iso.split('-').map(Number); return `${d} de ${NOMES_MES[m - 1].toLowerCase()} de ${y}`; };
+  const fmtReais = v => 'R$ ' + Number(v).toFixed(2).replace('.', ',');
+  const fmtPct = v => String(v).replace('.', ',');
+
+  function textoContrato(a) {
+    const c = config.contrato || {};
+    const menor = !!(a.responsavel && a.responsavel.nome);
+    const val = valorDoAluno(a);
+    const turmasNomes = turmas.filter(t => (a.turmas || []).includes(t.id)).map(t => t.nome).join(', ') || 'a definir';
+    const v = {
+      academia: config.nome || '', razaoSocial: c.razaoSocial || config.nome || '', cnpj: c.cnpj || '(não informado)',
+      enderecoAcademia: c.endereco || '(endereço não informado)', representante: c.representante || c.razaoSocial || config.nome || '',
+      aluno: a.nome || '', responsavel: (a.responsavel && a.responsavel.nome) || '', parentesco: ((a.responsavel && a.responsavel.parentesco) || 'responsável legal').toLowerCase(),
+      plano: NOMES_PLANO[a.plano || '2x'] || '', turmas: turmasNomes, valor: fmtReais(val), valorExtenso: extensoReais(val),
+      vencimento: String(diaDoAluno(a)), multa: fmtPct(c.multa ?? 2), juros: fmtPct(c.juros ?? 1), avisoCancelamento: String(c.aviso ?? 30),
+      pix: config.chavePix || 'informada pela CONTRATADA', dataInicio: dataBR(a.dataInicio || hoje()), cidade: c.cidade || '____________', data: dataExtensa(hoje())
+    };
+    let t = (c.texto && c.texto.trim()) || CONTRATO_PADRAO;
+    t = t.split('\n').filter(l => l.startsWith('[MENOR]') ? menor : l.startsWith('[ADULTO]') ? !menor : l.startsWith('[IMAGEM]') ? c.usoImagem !== false : true)
+      .map(l => l.replace(/^\[(MENOR|ADULTO|IMAGEM)\]\s*/, '')).join('\n');
+    return t.replace(/\{\{(\w+)\}\}/g, (m, k) => (k in v ? v[k] : m));
+  }
+  async function hashTexto(t) {
+    try {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+      return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+    } catch (err) { // contexto sem crypto.subtle: resumo simples (apenas para conferência)
+      let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+      return 'f' + (h >>> 0).toString(16).padStart(15, '0') + '0'.repeat(48);
+    }
+  }
+  const validarCPF = cpf => {
+    const d = String(cpf).replace(/\D/g, '');
+    if (d.length !== 11 || /^(\d)\1+$/.test(d)) return false;
+    const dv = n => { let soma = 0; for (let i = 0; i < n; i++) soma += Number(d[i]) * (n + 1 - i); const r = (soma * 10) % 11; return r === 10 ? 0 : r; };
+    return dv(9) === Number(d[9]) && dv(10) === Number(d[10]);
+  };
+  const mascaraCPF = cpf => String(cpf).replace(/\D/g, '').replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
+
+  // ----- lado do professor -----
+  async function gerarContrato(a) {
+    const texto = textoContrato(a), hash = await hashTexto(texto);
+    const ant = contratos.find(x => x.alunoId === a.id);
+    if (ant && ant.hash === hash) return false;
+    const historico = (ant && ant.status === 'assinado') ? [...(ant.historico || []), { hash: ant.hash, assinadoEm: ant.assinadoEm || '', assinadoPor: (ant.assinadoPor && ant.assinadoPor.nome) || '' }] : ((ant && ant.historico) || []);
+    const menor = !!(a.responsavel && a.responsavel.nome);
+    await setDoc(doc(db, 'contratos', a.id), {
+      alunoId: a.id, nome: a.nome || '', texto, hash, menor, signatario: menor ? a.responsavel.nome : a.nome,
+      valor: valorDoAluno(a), plano: a.plano || '2x', geradoEm: new Date().toISOString(), status: 'pendente', historico
+    });
+    return true;
+  }
+  const estadoContrato = a => {
+    const c = contratos.find(x => x.alunoId === a.id);
+    if (!c) return { chave: 'sem', c: null };
+    return { chave: c.status === 'assinado' ? 'assinado' : 'pendente', c, desatualizado: c.texto !== textoContrato(a) };
+  };
+  function renderContratos() {
+    if (!$('ct-tabela')) return;
+    const ativos = alunos.filter(a => (a.status || 'ativo') === 'ativo');
+    const est = ativos.map(a => estadoContrato(a).chave);
+    $('ct-resumo').innerHTML = [['Alunos ativos', ativos.length], ['Sem contrato', est.filter(x => x === 'sem').length], ['Aguardando assinatura', est.filter(x => x === 'pendente').length], ['Assinados', est.filter(x => x === 'assinado').length]]
+      .map(([t, n]) => `<div class="stat"><small>${t}</small><div>${n}</div></div>`).join('');
+    const filtro = $('ct-filtro').value, busca = ($('ct-busca').value || '').toLowerCase();
+    const lista = alunos.filter(a => (a.status || 'ativo') === 'ativo' || estadoContrato(a).c)
+      .filter(a => !busca || (a.nome || '').toLowerCase().includes(busca))
+      .filter(a => !filtro || estadoContrato(a).chave === filtro);
+    $('ct-tabela').innerHTML = lista.map(a => {
+      const e = estadoContrato(a), c = e.c;
+      const badge = e.chave === 'sem' ? '<span class="badge" style="background:#eee; color:#555;">sem contrato</span>'
+        : e.chave === 'pendente' ? '<span class="badge" style="background:#fff3cd; color:#856404;">aguardando assinatura</span>'
+        : `<span class="badge b-ativo">assinado${c.assinadoEm ? ' em ' + esc(dataBR(c.assinadoEm.slice(0, 10))) : ''}</span>`;
+      const via = c && c.status === 'assinado' ? `<br><small class="muted">${c.via === 'papel' ? 'em papel' : 'pelo portal'} · ${esc((c.assinadoPor && c.assinadoPor.nome) || '')}</small>` : '';
+      const desat = e.desatualizado ? '<br><small style="color:#c0392b;">⚠️ dados do aluno mudaram desde que foi gerado</small>' : '';
+      return `<tr><td>${esc(a.nome)}</td><td>${a.portalCodigo ? '✅' : '<span class="muted">sem portal</span>'}</td><td>${badge}${via}${desat}</td><td style="white-space:nowrap;">
+        ${e.chave === 'sem' ? `<button class="sm" data-ct-gerar="${a.id}">📤 Gerar e disponibilizar</button>` : `<button class="sm" data-ct-ver="${a.id}">📄 Ver / imprimir</button>`}
+        ${e.chave !== 'sem' && (e.desatualizado || e.chave === 'assinado') ? `<button class="sm sec" data-ct-gerar="${a.id}">🔄 Atualizar</button>` : ''}
+        ${e.chave === 'pendente' ? `<button class="sm sec" data-ct-avisar="${a.id}">📲 Avisar</button><button class="sm sec" data-ct-papel="${a.id}">✍️ Assinado em papel</button>` : ''}</td></tr>`;
+    }).join('') || '<tr><td colspan="4" class="muted">Nenhum aluno encontrado.</td></tr>';
+  }
+  $('ct-filtro').addEventListener('change', renderContratos);
+  $('ct-busca').addEventListener('input', renderContratos);
+
+  function htmlContratoImpressao(a, c) {
+    const linhas = String(c.texto).split('\n').map(l => /^(CLÁUSULA|CONTRATO DE)/.test(l) ? `<b>${esc(l)}</b>` : esc(l)).join('\n');
+    const ass = c.status === 'assinado'
+      ? `<div class="box"><b>Assinado eletronicamente</b><br>Por: ${esc((c.assinadoPor && c.assinadoPor.nome) || '')}${c.assinadoPor && c.assinadoPor.cpf ? ' · CPF ' + esc(mascaraCPF(c.assinadoPor.cpf)) : ''}<br>Em: ${c.assinadoEm ? esc(new Date(c.assinadoEm).toLocaleString('pt-BR')) : ''}${c.via === 'papel' ? ' (assinatura em papel registrada pela academia)' : ' (pelo portal do aluno)'}<br><small>Identificador do documento (SHA-256): ${esc(c.hash || '')}</small></div>`
+      : '<div style="margin-top:40px;">______________________________<br>CONTRATANTE<br><br><br>______________________________<br>CONTRATADA</div>';
+    return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Contrato - ${esc(a.nome)}</title><style>body{font-family:Georgia,serif;font-size:13px;line-height:1.55;max-width:760px;margin:24px auto;padding:0 16px;color:#111}pre{white-space:pre-wrap;font-family:inherit;margin:0}.box{border:1px solid #888;padding:10px 14px;margin-top:24px;border-radius:6px}</style></head><body><pre>${linhas}</pre>${ass}</body></html>`;
+  }
+  let contratoAberto = null;
+  function abrirContrato(a, c) {
+    contratoAberto = { a, c };
+    $('mc-titulo').textContent = 'Contrato · ' + a.nome;
+    $('mc-corpo').textContent = c.texto;
+    $('modal-contrato').classList.add('show');
+  }
+  $('mc-imprimir').addEventListener('click', () => {
+    if (!contratoAberto) return;
+    const w = window.open('', '_blank');
+    if (!w) return alert('O navegador bloqueou a janela. Permita pop-ups para imprimir.');
+    w.document.write(htmlContratoImpressao(contratoAberto.a, contratoAberto.c)); w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+  });
+  $('ct-modelo').addEventListener('click', () => {
+    const exemplo = alunos[0] || { nome: 'Nome do Aluno', plano: '2x', turmas: [] };
+    abrirContrato({ nome: 'Modelo (exemplo com ' + (exemplo.nome || 'aluno') + ')' }, { texto: textoContrato(exemplo), status: 'pendente' });
+  });
+  $('ct-restaurar').addEventListener('click', () => { if (confirm('Voltar ao texto padrão do contrato? Suas alterações no texto serão perdidas (só ao salvar).')) $('ct-texto').value = CONTRATO_PADRAO; });
+
+  $('tab-contratos').addEventListener('click', async e => {
+    const g = e.target.closest('[data-ct-gerar]'), v = e.target.closest('[data-ct-ver]'), av = e.target.closest('[data-ct-avisar]'), pp = e.target.closest('[data-ct-papel]');
+    try {
+      if (g) {
+        const a = alunos.find(x => x.id === g.dataset.ctGerar), e0 = estadoContrato(a);
+        if (e0.chave === 'assinado' && !confirm('Este contrato já foi assinado. Gerar uma nova versão exige uma nova assinatura. Continuar?')) return;
+        const mudou = await gerarContrato(a);
+        msg('ct-msg', mudou ? `Contrato de ${a.nome} disponibilizado.${a.portalCodigo ? '' : ' Ative o portal do aluno para ele poder assinar.'}` : 'O contrato já está atualizado.', 'ok');
+      } else if (v) {
+        const a = alunos.find(x => x.id === v.dataset.ctVer); abrirContrato(a, contratos.find(x => x.alunoId === a.id));
+      } else if (av) {
+        const a = alunos.find(x => x.id === av.dataset.ctAvisar);
+        if (!a.portalCodigo) return alert('Ative primeiro o portal deste aluno (aba Alunos > 🔗 Portal).');
+        const menor = a.responsavel && a.responsavel.nome;
+        let tel = String(menor ? a.responsavel.telefone : a.telefone).replace(/\D/g, '');
+        if (tel.length < 10) return alert('Telefone não cadastrado.');
+        if (tel.length <= 11) tel = '55' + tel;
+        const quem = (menor ? a.responsavel.nome : a.nome).split(' ')[0];
+        const txt = `Olá ${quem}! 🥋 O contrato ${menor ? 'do(a) ' + a.nome.split(' ')[0] : 'da sua matrícula'} na ${config.nome} está disponível para leitura e assinatura no portal:\n${linkPortal(a.portalCodigo)}`;
+        window.open(`https://wa.me/${tel}?text=${encodeURIComponent(txt)}`, '_blank');
+      } else if (pp) {
+        const a = alunos.find(x => x.id === pp.dataset.ctPapel), c = contratos.find(x => x.alunoId === a.id);
+        const d = prompt('Data em que assinou no papel (AAAA-MM-DD):', hoje());
+        if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+        await setDoc(doc(db, 'contratos', a.id), { status: 'assinado', via: 'papel', assinadoEm: d + 'T12:00:00', assinadoPor: { nome: c.signatario || a.nome } }, { merge: true });
+      }
+    } catch (err) { msg('ct-msg', 'Erro: ' + (err.message || err)); }
+    if (e.target.id === 'ct-gerar-todos') {
+      const alvo = alunos.filter(a => (a.status || 'ativo') === 'ativo' && !estadoContrato(a).c);
+      if (!alvo.length) return msg('ct-msg', 'Todos os alunos ativos já têm contrato.', 'ok');
+      if (!confirm(`Gerar o contrato de ${alvo.length} aluno(s)? Quem tem portal ativo passa a ver o contrato para assinar.`)) return;
+      try { for (const a of alvo) await gerarContrato(a); msg('ct-msg', `${alvo.length} contrato(s) disponibilizado(s).`, 'ok'); }
+      catch (err) { msg('ct-msg', 'Erro: ' + (err.message || err)); }
+    }
+  });
+
+  // quando o aluno assina pelo portal, registra no contrato (o professor precisa estar com o sistema aberto)
+  const aceitesEmProcesso = new Set();
+  async function processarAceites() {
+    for (const ac of aceites) {
+      const a = alunos.find(x => x.portalCodigo && x.portalCodigo === ac.codigo);
+      const c = a && contratos.find(x => x.alunoId === a.id);
+      if (!c || c.status !== 'pendente' || c.hash !== ac.hash || aceitesEmProcesso.has(ac.id)) continue;
+      aceitesEmProcesso.add(ac.id);
+      try {
+        await setDoc(doc(db, 'contratos', a.id), { status: 'assinado', via: 'portal', assinadoEm: ac.aceitoEm || new Date().toISOString(), assinadoPor: { nome: ac.nome || '', cpf: ac.cpf || '' }, ua: ac.ua || '' }, { merge: true });
+      } catch (err) { aceitesEmProcesso.delete(ac.id); console.warn('Aceite:', err.message); }
+    }
+  }
+
+  // ----- página do aluno -----
+  function blocoContrato(d) {
+    if (!d.contrato) return '';
+    return `<div class="card"><h2>📄 Contrato</h2><div id="ct-corpo"><span class="muted">...</span></div></div>`;
+  }
+  async function ligarContrato(d) {
+    const c = d.contrato, el = document.getElementById('ct-corpo');
+    if (!c || !el) return;
+    let aceite = null;
+    try { const sn = await getDoc(doc(db, 'aceites_contrato', `${codigoDaPagina()}_${String(c.hash).slice(0, 16)}`)); if (sn.exists()) aceite = sn.data(); } catch (err) { /* segue */ }
+    const assinado = c.status === 'assinado' || !!aceite;
+    const quando = c.assinadoEm || (aceite && aceite.aceitoEm) || '';
+    const caixa = `<div id="ct-texto" class="hidden" style="max-height:340px; overflow:auto; white-space:pre-wrap; font-size:13px; line-height:1.5; border:1px solid #e0e0e0; border-radius:8px; padding:10px; background:#fafafa; margin:10px 0;">${esc(c.texto)}</div>`;
+    if (assinado) {
+      el.innerHTML = `<div class="msg ok">✅ Contrato assinado${quando ? ' em ' + esc(new Date(quando).toLocaleDateString('pt-BR')) : ''}${c.assinadoPor ? ' por ' + esc(c.assinadoPor) : aceite ? ' por ' + esc(aceite.nome) : ''}.</div>
+        <button type="button" class="sm sec" id="ct-ler">📄 Ler contrato</button>${caixa}`;
+      document.getElementById('ct-ler').addEventListener('click', () => document.getElementById('ct-texto').classList.toggle('hidden'));
+      return;
+    }
+    el.innerHTML = `<p style="margin-top:0;">Seu contrato está disponível. Leia com atenção e assine ao final.</p>
+      <button type="button" id="ct-ler">📄 Ler e assinar</button>${caixa}
+      <div id="ct-form" class="hidden">
+        <label>${c.menor ? 'Nome completo do responsável' : 'Seu nome completo'}</label><input type="text" id="ct-nome" value="${esc(c.signatario || '')}">
+        <label>CPF ${c.menor ? 'do responsável' : ''}</label><input type="text" id="ct-cpf" inputmode="numeric" placeholder="000.000.000-00" maxlength="14">
+        <label style="font-weight:normal; display:flex; gap:8px; align-items:flex-start; margin-top:10px;"><input type="checkbox" id="ct-ok" style="width:auto; margin-top:4px;"> <span>Li e concordo com todos os termos deste contrato.</span></label>
+        <button type="button" id="ct-assinar" style="margin-top:10px;">✍️ Assinar contrato</button>
+        <div id="ct-erro"></div>
+      </div>`;
+    document.getElementById('ct-ler').addEventListener('click', () => { document.getElementById('ct-texto').classList.remove('hidden'); document.getElementById('ct-form').classList.remove('hidden'); });
+    document.getElementById('ct-assinar').addEventListener('click', async ev => {
+      const nome = document.getElementById('ct-nome').value.trim(), cpf = document.getElementById('ct-cpf').value.replace(/\D/g, '');
+      const erro = t => { document.getElementById('ct-erro').innerHTML = `<div class="msg erro">${esc(t)}</div>`; };
+      if (nome.split(/\s+/).length < 2) return erro('Digite o nome completo.');
+      if (!validarCPF(cpf)) return erro('CPF inválido. Confira os números.');
+      if (!document.getElementById('ct-ok').checked) return erro('Marque que leu e concorda com o contrato.');
+      ev.target.disabled = true;
+      const hash = await hashTexto(c.texto);
+      try {
+        await setDoc(doc(db, 'aceites_contrato', `${codigoDaPagina()}_${hash.slice(0, 16)}`), { codigo: codigoDaPagina(), hash, nome, cpf, aceitoEm: new Date().toISOString(), ua: String(navigator.userAgent || '').slice(0, 200) });
+        el.innerHTML = `<div class="msg ok">✅ Contrato assinado! A academia receberá o registro.</div>`;
+      } catch (err) { ev.target.disabled = false; erro('Não foi possível registrar a assinatura agora. Tente de novo ou fale com a academia.'); }
+    });
+  }
+  // =============== FIM CONTRATO ===============
+
 
   // ---------- Encerrar período de teste ----------
   function alvosLimpeza() {
@@ -4121,7 +4488,7 @@
   });
 
   // ---------- Recepção e área do dono ----------
-  const TABS_RESTRITAS = ['dashboard', 'alunos', 'faixas', 'regras', 'planejamento', 'financeiro', 'estoque', 'relatorios', 'turmas', 'config'];
+  const TABS_RESTRITAS = ['dashboard', 'alunos', 'faixas', 'regras', 'planejamento', 'financeiro', 'contratos', 'estoque', 'relatorios', 'turmas', 'config'];
   let areaDonoLiberada = false;
 
   function irPara(tab) {
